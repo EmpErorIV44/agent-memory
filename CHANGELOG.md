@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.6.1 — 2026-11-30
+
+- Use static, parameterized SQL for work coordination queries.
+
 ## 0.6.0 — 2026-11-30
 
 - Add `doctor --vault <path>` to preview Markdown indexing and diagnose

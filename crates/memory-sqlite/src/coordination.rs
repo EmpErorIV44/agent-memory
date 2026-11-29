@@ -138,13 +138,11 @@ fn row(row: &rusqlite::Row<'_>, observed_at: i64) -> rusqlite::Result<Work> {
     })
 }
 
-const COLUMNS: &str =
-    "work_id,session,task,scopes_json,started_at,updated_at,expires_at,finished_at,result";
-
 fn read(connection: &Connection, project: i64, id: &str, time: i64) -> Result<Work> {
     connection
         .query_row(
-            &format!("SELECT {COLUMNS} FROM work_items WHERE project_id=?1 AND work_id=?2"),
+            "SELECT work_id,session,task,scopes_json,started_at,updated_at,expires_at,finished_at,result
+             FROM work_items WHERE project_id=?1 AND work_id=?2",
             params![project, id],
             |r| row(r, time),
         )
@@ -212,9 +210,11 @@ impl Store {
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let time = time.map(Ok).unwrap_or_else(now)?;
         let expires_at = time.checked_add(ttl).context("expiry overflow")?;
-        let mut query = tx.prepare(&format!(
-            "SELECT {COLUMNS} FROM work_items WHERE project_id=?1 AND finished_at IS NULL AND expires_at>?2 ORDER BY started_at,work_id"
-        ))?;
+        let mut query = tx.prepare(
+            "SELECT work_id,session,task,scopes_json,started_at,updated_at,expires_at,finished_at,result
+             FROM work_items WHERE project_id=?1 AND finished_at IS NULL AND expires_at>?2
+             ORDER BY started_at,work_id",
+        )?;
         let active = query
             .query_map(params![project, time], |r| row(r, time))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -359,13 +359,18 @@ impl Store {
         let offset_sql = i64::try_from(offset).context("offset is too large")?;
         let project_id = self.project_id(project)?;
         let tx = self.connection.unchecked_transaction()?;
-        let condition = "project_id=?1 AND ((finished_at IS NULL AND expires_at>?2) OR (?3 AND coalesce(finished_at,expires_at)>?4))";
         let total: i64 = tx.query_row(
-            &format!("SELECT count(*) FROM work_items WHERE {condition}"),
+            "SELECT count(*) FROM work_items WHERE project_id=?1
+             AND ((finished_at IS NULL AND expires_at>?2) OR (?3 AND coalesce(finished_at,expires_at)>?4))",
             params![project_id, time, include_inactive, time - RETENTION],
             |r| r.get(0),
         )?;
-        let mut query = tx.prepare(&format!("SELECT {COLUMNS} FROM work_items WHERE {condition} ORDER BY started_at,work_id LIMIT ?5 OFFSET ?6"))?;
+        let mut query = tx.prepare(
+            "SELECT work_id,session,task,scopes_json,started_at,updated_at,expires_at,finished_at,result
+             FROM work_items WHERE project_id=?1
+             AND ((finished_at IS NULL AND expires_at>?2) OR (?3 AND coalesce(finished_at,expires_at)>?4))
+             ORDER BY started_at,work_id LIMIT ?5 OFFSET ?6",
+        )?;
         let entries = query
             .query_map(
                 params![
