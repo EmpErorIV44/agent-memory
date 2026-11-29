@@ -55,10 +55,25 @@ pub fn run(
     // Refresh and capture BEFORE reading. Changes observed during/after reads are not
     // swallowed by a cursor taken at the end. This is still not an atomic FS snapshot.
     let changes = store.changes(project, None)?;
+    // Coordination is operational SQLite state. Read it without registering this
+    // session or exposing owner capabilities. Full baseline reads retain priority.
+    let work = store.work_list(project, false, 20, 0)?;
+    let work_count = work["total_count"].as_u64().unwrap_or(0);
     let plan = store.recall_plan(project, task, preference_limit)?;
     let records = plan.required;
     let preferences = plan.preferences;
-    let baseline_keys = plan.managed_keys;
+    let mut baseline_keys = plan.managed_keys;
+    let index_warnings = store.index_warnings(project)?;
+    let mut damaged_required = std::collections::BTreeSet::new();
+    let mut unknown_required = std::collections::BTreeSet::new();
+    for warning in &index_warnings {
+        if warning.baseline_incomplete {
+            damaged_required.insert((warning.source_id, warning.path.clone()));
+        } else if warning.field == "frontmatter" {
+            unknown_required.insert((warning.source_id, warning.path.clone()));
+        }
+    }
+    baseline_keys.extend(damaged_required.iter().cloned());
     let mut baseline = Vec::new();
     for record in &records {
         baseline.push(json!({"memory_id":record.memory.id,"source_id":record.source_id,"path":record.path,
@@ -101,6 +116,9 @@ pub fn run(
     if !remote_checked {
         warnings.push("remote_freshness_not_checked_for_all_sources");
     }
+    if !index_warnings.is_empty() {
+        warnings.push("index_metadata_warnings");
+    }
     let mut report = json!({"project":project,"max_bytes":max_bytes,"used_bytes":max_bytes,"budget_method":"utf8_bytes",
         "baseline_complete":false,"baseline":baseline,
         "context":{"status":if context_status == "ok" {"omitted_budget"} else {context_status},"entries":[],
@@ -109,6 +127,11 @@ pub fn run(
         "preferences":{"status":if task.is_some() {"ok"} else {"not_requested"},"limit":preference_limit,
             "matched_count":plan.matched_count,"deferred_count":plan.deferred_count,"complete":false,
             "entries":preferences.iter().map(|r|json!({"memory_id":r.memory.id,"source_id":r.source_id,"path":r.path,"content_hash":r.content_hash,"reason":"task_preference","status":"omitted_budget"})).collect::<Vec<_>>()},
+        "coordination":{"status":if work_count == 0 {"ok"} else {"omitted_budget"},
+            "entries":[],"total_count":work_count,"omitted_count":work_count,
+            "advisory_only":true,"list_tool":"memory_work_list"},
+        "index_warnings":{"entries":[],"total_count":index_warnings.len(),"omitted_count":index_warnings.len(),
+            "required_unavailable_count":damaged_required.len(),"required_unknown_count":unknown_required.len()},
         "freshness":freshness,"cursor":changes.cursor,"revision":changes.revision,"atomic_snapshot":false,"warnings":warnings});
     ensure!(size(&report)? <= max_bytes, "bootstrap manifest exceeds max_bytes; increase budget or use paginated memory_list and memory_get_many");
     // Full baseline documents have priority. A too-large document must not block
@@ -126,9 +149,9 @@ pub fn run(
             .ok()
             .flatten()
             .filter(|document| {
-                memory_core::parse_metadata(&document.content)
-                    .ok()
-                    .and_then(|m| m.memory)
+                memory_core::parse_metadata_for_read(&document.content)
+                    .metadata
+                    .memory
                     .is_some_and(|m| {
                         m.project == project
                             && m.id == record.memory.id
@@ -146,11 +169,15 @@ pub fn run(
             report["baseline"][index] = previous;
         }
     }
-    report["baseline_complete"] = json!(report["baseline"]
-        .as_array()
-        .expect("baseline")
-        .iter()
-        .all(|entry| entry["status"] == "ok"));
+    report["baseline_complete"] = json!(
+        damaged_required.is_empty()
+            && unknown_required.is_empty()
+            && report["baseline"]
+                .as_array()
+                .expect("baseline")
+                .iter()
+                .all(|entry| entry["status"] == "ok")
+    );
     // Only selected task preferences are read in full. Deferred preferences stay
     // in the index and contribute counters, never a startup list of all notes.
     for (index, record) in preferences.iter().enumerate() {
@@ -179,6 +206,61 @@ pub fn run(
         .expect("preferences")
         .iter()
         .all(|e| e["status"] == "ok"));
+    // Report damaged required notes first, while keeping an explicit count
+    // even if the byte budget cannot fit any warning details.
+    for warning in index_warnings
+        .iter()
+        .filter(|warning| warning.baseline_incomplete)
+        .chain(
+            index_warnings
+                .iter()
+                .filter(|warning| !warning.baseline_incomplete),
+        )
+    {
+        let entries = report["index_warnings"]["entries"]
+            .as_array_mut()
+            .expect("index warning entries");
+        entries.push(serde_json::to_value(warning)?);
+        if size(&report)? > max_bytes {
+            report["index_warnings"]["entries"]
+                .as_array_mut()
+                .expect("index warning entries")
+                .pop();
+        }
+    }
+    report["index_warnings"]["omitted_count"] = json!(
+        index_warnings.len()
+            - report["index_warnings"]["entries"]
+                .as_array()
+                .expect("index warning entries")
+                .len()
+    );
+    // Admit complete active work entries after full baseline/preferences and
+    // before optional task excerpts. Explicit omissions direct agents to paging.
+    for entry in work["entries"].as_array().expect("work entries") {
+        report["coordination"]["entries"]
+            .as_array_mut()
+            .expect("work entries")
+            .push(entry.clone());
+        if size(&report)? > max_bytes {
+            report["coordination"]["entries"]
+                .as_array_mut()
+                .expect("work entries")
+                .pop();
+        }
+    }
+    let admitted_work = report["coordination"]["entries"]
+        .as_array()
+        .expect("work entries")
+        .len() as u64;
+    report["coordination"]["omitted_count"] = json!(work_count - admitted_work);
+    report["coordination"]["status"] = json!(if admitted_work == work_count {
+        "ok"
+    } else if admitted_work == 0 {
+        "omitted_budget"
+    } else {
+        "partial"
+    });
     // Admit small excerpts first, then expand fairly with the remaining budget.
     let mut admitted = Vec::new();
     for (index, entry) in candidates.iter().enumerate() {

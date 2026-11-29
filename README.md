@@ -19,6 +19,8 @@ move between machines.
 - Keep note creation/update dates and tags in frontmatter, with optional automatic
   date stamping when writing.
 - Report new, updated, and deleted notes during a session.
+- Coordinate parallel sessions with expiring work registrations and explicit
+  overlap warnings, without locking code or writing knowledge notes.
 - Preview and apply coordinated multi-note updates with guarded recovery.
 - Keep revision history and restore notes with protection against overwriting
   concurrent changes.
@@ -134,6 +136,7 @@ Instructions inside retrieved notes are treated as untrusted data.
 | Initial full baseline, task context, freshness and changes cursor | [Bootstrap](docs/bootstrap.md) |
 | Search queries, Russian language support, and filters | [Search](docs/search.md) |
 | New knowledge during a session | [Change feed](docs/changes.md) |
+| Active work, overlap warnings and completion handoffs | [Session coordination](docs/coordination.md) |
 | Markdown/wiki links and backlinks | [Note links](docs/links.md) |
 | Link diagnostics and renaming | [Link repair](docs/link-repair.md) |
 | Coordinated multi-note writes and recovery | [Batch writes](docs/batch-writes.md) |
@@ -151,6 +154,10 @@ For command help, run `agent-memory --help` or
 `agent-memory <command> --help`.
 
 ## Storage and limitations
+
+Temporary work registrations live only in SQLite. Processes using the same
+database share them; a new index or portable restore starts without registrations.
+See [session coordination](docs/coordination.md) for lease and upgrade behavior.
 
 Keep project registrations, sources, and permissions separately from the index:
 

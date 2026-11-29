@@ -154,10 +154,7 @@ async fn mcp_refresh_keeps_scope_and_current_hash_guards_with_daemon_and_fallbac
     .await?;
     assert_eq!(forbidden.is_error, Some(true));
     // A failed refresh must not serve last-good results as if they were current.
-    fs::write(
-        demo.join("broken.md"),
-        "---\nupdated: invalid\n---\n# Broken\n",
-    )?;
+    fs::write(demo.join("broken.md"), b"\xff")?;
     let broken = call(
         &client,
         "memory_search",

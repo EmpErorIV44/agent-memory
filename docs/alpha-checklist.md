@@ -21,6 +21,34 @@ diagnostics are optional and local: the command does not fetch or contact the
 network. A successful `doctor` does not prove remote availability or that an
 untested MCP client works.
 
+The Markdown scan reports recoverable metadata problems as `source_metadata`
+warnings in `checks`, with a source ID, relative path, field and reason in
+`message`. The `baseline_incomplete` flag identifies damaged Memory metadata
+when the available frontmatter marks the note as required for the project.
+Warnings alone leave `healthy` true and the exit code zero.
+Doctor scans the current files in readable project sources,
+so rerunning it after fixing a note clears its warning without an index refresh.
+
+### Check an Obsidian vault before registration
+
+```sh
+agent-memory doctor --vault "/absolute/path/Obsidian Vault"
+```
+
+Pass either `--vault` or `--project`. Vault mode scans the chosen directory
+with the Markdown scanner used by the indexer, without registering a source
+or opening SQLite. Its JSON report includes `healthy`, `checks` and a
+`summary` with counts of Markdown files, searchable files, files with metadata
+warnings, and files declaring valid structured Memory. The structured count
+describes the declarations in the vault. Actual projection depends on project
+and source registration. The `files` list gives each Markdown path with its
+searchability and declaration status.
+
+Recoverable warnings show the relative path, field and reason. Notes with broken
+YAML remain searchable, and warnings alone produce exit code zero. Blocking
+problems such as duplicate identifiers produce `healthy: false` and a nonzero
+exit code. If the directory cannot be scanned, `summary` is `null`.
+
 ## MCP acceptance
 
 1. Connect, read `memory_list` and the relevant full documents. Find a known note

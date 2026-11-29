@@ -63,6 +63,136 @@ fn git(root: &Path, args: &[&str]) -> Result<String> {
 }
 
 #[tokio::test]
+async fn bootstrap_and_search_survive_damaged_note_metadata_and_recover_after_repair() -> Result<()>
+{
+    let temp = tempfile::tempdir()?;
+    let notes = temp.path().join("notes");
+    fs::create_dir(&notes)?;
+    let db = temp.path().join("db");
+    let mut store = Store::open(&db)?;
+    store.create_project("demo")?;
+    let source = store.register_source("demo", &notes, false)?;
+    let valid = note(
+        "rule",
+        "constraint",
+        "accepted",
+        "demo",
+        "recall/always",
+        "requiredmarker",
+    );
+    let legacy = note(
+        "legacy",
+        "constraint",
+        "accepted",
+        "demo",
+        "",
+        "legacymarker",
+    );
+    fs::write(notes.join("required.md"), &valid)?;
+    fs::write(notes.join("legacy.md"), &legacy)?;
+    store.index("demo")?;
+    drop(store);
+
+    let damaged = "---\ncreated: wrong\ntitle: Example\n---\n# Example\nsearchablemarker\n";
+    fs::write(notes.join("example.md"), damaged)?;
+    fs::write(
+        notes.join("required.md"),
+        valid.replace("summary: Claim rule", "summary: []"),
+    )?;
+    fs::write(
+        notes.join("legacy.md"),
+        "---\nbroken: [\n---\n# Note\nlegacymarker\n",
+    )?;
+    let client = start(&db).await?;
+    let report = bootstrap(&client, json!({"project":"demo","max_bytes":4096})).await?;
+    budget(&report, 4096)?;
+    assert_eq!(report["baseline_complete"], false);
+    assert_eq!(report["index_warnings"]["required_unavailable_count"], 2);
+    let warnings = report["index_warnings"]["entries"].as_array().unwrap();
+    assert!(warnings
+        .iter()
+        .any(|w| w["path"] == "required.md" && w["field"] == "memory"));
+    assert!(warnings
+        .iter()
+        .any(|w| w["path"] == "example.md" && w["field"] == "created"));
+    assert!(warnings
+        .iter()
+        .any(|w| w["path"] == "legacy.md" && w["baseline_incomplete"] == true));
+    for (path, query) in [
+        ("example.md", "searchablemarker"),
+        ("required.md", "requiredmarker"),
+        ("legacy.md", "legacymarker"),
+    ] {
+        let search = call(
+            &client,
+            "memory_search",
+            json!({"project":"demo","query":query}),
+        )
+        .await?;
+        assert_ne!(search.is_error, Some(true), "{search:?}");
+        let payload = search.structured_content.unwrap();
+        let hit = &payload["hits"][0];
+        assert_eq!(hit["path"], path, "{payload}");
+        let full = call(&client, "memory_get", json!({"project":"demo","source_id":source,"path":path,"content_hash":hit["content_hash"]})).await?;
+        assert_ne!(full.is_error, Some(true), "{full:?}");
+        assert!(full.structured_content.unwrap()["document"]["content"]
+            .as_str()
+            .unwrap()
+            .contains(query));
+    }
+    assert_eq!(fs::read_to_string(notes.join("example.md"))?, damaged);
+    let store = Store::open_read_only(&db)?;
+    assert!(store.list_memories("demo")?.is_empty());
+    drop(store);
+
+    fs::write(
+        notes.join("required.md"),
+        valid.replacen("---\n", "---\nupdated: wrong\n", 1),
+    )?;
+    fs::write(notes.join("legacy.md"), &legacy)?;
+    fs::write(
+        notes.join("example.md"),
+        damaged.replace("wrong", "2026-11-13"),
+    )?;
+    let partial_repair = bootstrap(&client, json!({"project":"demo","max_bytes":4096})).await?;
+    assert_eq!(partial_repair["baseline_complete"], true);
+    assert_eq!(partial_repair["index_warnings"]["total_count"], 1);
+    fs::write(notes.join("required.md"), &valid)?;
+    let repaired = bootstrap(&client, json!({"project":"demo","max_bytes":4096})).await?;
+    budget(&repaired, 4096)?;
+    assert_eq!(repaired["baseline_complete"], true);
+    assert_eq!(repaired["baseline"].as_array().unwrap().len(), 2);
+    assert_eq!(repaired["index_warnings"]["total_count"], 0);
+
+    let foreign = note(
+        "foreign",
+        "decision",
+        "accepted",
+        "other",
+        "duplicated, duplicated",
+        "forbiddenexcerpt",
+    );
+    fs::write(notes.join("foreign.md"), foreign)?;
+    let scoped = bootstrap(&client, json!({"project":"demo","task":"forbiddenexcerpt"})).await?;
+    assert_eq!(scoped["baseline_complete"], true);
+    assert_eq!(scoped["context"]["entries"], json!([]));
+
+    fs::write(notes.join("new.md"), "---\nbroken: [\n---\n# Unknown\n")?;
+    fs::write(
+        notes.join("unindexed.md"),
+        note("unindexed", "constraint", "accepted", "demo", "", "marker")
+            .replace("  status: accepted\n", ""),
+    )?;
+    let unknown = bootstrap(&client, json!({"project":"demo","max_bytes":4096})).await?;
+    budget(&unknown, 4096)?;
+    assert_eq!(unknown["baseline_complete"], false);
+    assert_eq!(unknown["index_warnings"]["required_unavailable_count"], 1);
+    assert_eq!(unknown["index_warnings"]["required_unknown_count"], 1);
+    client.cancel().await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn bootstrap_full_baseline_filters_preferences_scope_and_matches_cli() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let notes = temp.path().join("notes");

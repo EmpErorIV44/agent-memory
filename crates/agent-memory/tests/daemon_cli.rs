@@ -114,10 +114,7 @@ fn daemon_indexes_external_changes_rolls_back_bad_scans_and_reconciles_same_time
     })?;
     assert_eq!(hits(&database, "firstmarker")[0].document_id, original_id);
     // Failed source scans must retain the previous complete index, including deletions.
-    fs::write(
-        root.join("broken.md"),
-        "---\ncreated: invalid\n---\n# Broken\n",
-    )?;
+    fs::write(root.join("broken.md"), b"\xff")?;
     fs::remove_file(root.join("new.md"))?;
     daemon.wait(|| {
         cli(&database, "status")
@@ -215,7 +212,7 @@ fn multiple_projects_start_independently_and_bad_source_recovers_without_restart
     let other = temp.path().join("other");
     fs::create_dir(&demo)?;
     fs::create_dir(&other)?;
-    fs::write(demo.join("note.md"), "---\ncreated: invalid\n---\n# Demo\n")?;
+    fs::write(demo.join("note.md"), b"\xff")?;
     fs::write(other.join("note.md"), "# Other\notherprojectmarker\n")?;
     let database = temp.path().join("index.sqlite");
     let store = Store::open(&database)?;

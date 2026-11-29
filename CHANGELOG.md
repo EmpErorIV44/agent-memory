@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## 0.6.0 — 2026-11-30
+
+- Add `doctor --vault <path>` to preview Markdown indexing and diagnose
+  metadata and duplicate IDs before registering an Obsidian vault.
+- Add project-scoped CLI/MCP work registration, lease renewal, completion handoffs
+  and paged active/recent work lists shared by sessions using one SQLite database.
+  Explicit area/path overlaps are advisory; owner tokens protect lease updates.
+- Include budgeted active work in bootstrap. MCP mutations are independently
+  enabled with `--allow-coordination`; Markdown write permissions are unchanged.
+- Keep text searchable when note metadata is invalid and report field warnings
+  in index, doctor and bootstrap. Bootstrap flags damaged required memory.
+- Accept Obsidian local date-time values in authored note metadata.
+- Upgrade to schema v10 for coordination state and index warnings. Update and restart all
+  database processes before migration; old binaries cannot open the new schema.
+
 ## 0.5.0 — 2026-11-11
 
 - Add optional natural-search `min_coverage` in CLI/MCP, with validated normalized

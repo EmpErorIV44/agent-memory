@@ -1,4 +1,48 @@
-use memory_core::{current_date_utc, parse_metadata, prepare_note_metadata, validate_note_date};
+use memory_core::{
+    current_date_utc, parse_metadata, parse_metadata_for_read, prepare_note_metadata,
+    validate_note_date,
+};
+
+#[test]
+fn read_metadata_keeps_valid_authored_fields_when_date_is_invalid() {
+    let text = "---\nid: note\ntitle: Authored title\ncreated: 2026-11-31\nupdated: 2026-12-01T12:05\ntags: [recall/always]\nmemory:\n  id: rule\n  project: demo\n  kind: constraint\n  status: accepted\n  summary: A constraint\n---\n# Body\n";
+    assert!(parse_metadata(text).is_err());
+    let read = parse_metadata_for_read(text);
+    assert_eq!(read.warnings.len(), 1);
+    assert_eq!(read.warnings[0].field, "created");
+    assert!(read.warnings[0].reason.contains("Gregorian"));
+    assert_eq!(read.metadata.stable_id.as_deref(), Some("note"));
+    assert_eq!(read.metadata.title.as_deref(), Some("Authored title"));
+    assert_eq!(read.metadata.created, None);
+    assert_eq!(read.metadata.updated.as_deref(), Some("2026-12-01T12:05"));
+    assert_eq!(read.metadata.tags, ["recall/always"]);
+    assert_eq!(read.metadata.memory.unwrap().id, "rule");
+    assert!(!read.baseline_metadata_incomplete);
+}
+
+#[test]
+fn read_metadata_reports_damaged_baseline_without_trusting_invalid_memory() {
+    for tags in ["[recall/always]", "[recall/always, 7]", "[]"] {
+        let text = format!(
+            "---\ntitle: Keep this\ntags: {tags}\nmemory:\n  id: rule\n  project: demo\n  kind: constraint\n  status: accepted\n  summary: 7\n---\n# Body\n"
+        );
+        let read = parse_metadata_for_read(&text);
+        assert!(read
+            .warnings
+            .iter()
+            .any(|warning| warning.field == "memory"));
+        assert_eq!(read.metadata.title.as_deref(), Some("Keep this"));
+        assert!(read.metadata.memory.is_none());
+        assert!(read.baseline_metadata_incomplete);
+        assert_eq!(read.baseline_metadata_project.as_deref(), Some("demo"));
+    }
+    let broken = "---\ntitle: [private data\n---\n# Body\n";
+    let read = parse_metadata_for_read(broken);
+    assert_eq!(read.warnings.len(), 1);
+    assert_eq!(read.warnings[0].field, "frontmatter");
+    assert!(!read.warnings[0].reason.contains("private data"));
+    assert!(read.metadata.memory.is_none());
+}
 
 #[test]
 fn calendar_dates_tags_and_legacy_notes_are_strictly_validated() {
@@ -28,6 +72,9 @@ fn calendar_dates_tags_and_legacy_notes_are_strictly_validated() {
     assert!(legacy.created.is_none() && legacy.updated.is_none() && legacy.tags.is_empty());
     for fields in [
         "created: 2026-11-03\nupdated: 2026-11-02",
+        "created: 2026-11-03T21:54\nupdated: 2026-11-02T21:54:00",
+        "created: 2026-02-29T21:54",
+        "updated: 2026-11-13T24:00",
         "created: null",
         "updated: 20261102",
         "tags: [rust, rust]",
@@ -56,6 +103,15 @@ fn calendar_dates_tags_and_legacy_notes_are_strictly_validated() {
 
 #[test]
 fn explicit_stamping_preserves_author_dates_unknown_values_and_markdown_body() {
+    let board = "---\ncreated: 2026-11-13T21:54\nupdated: '2026-11-13T21:54:00'\n---\n# Board\n";
+    let metadata = parse_metadata(board).unwrap();
+    assert_eq!(metadata.updated.as_deref(), Some("2026-11-13T21:54:00"));
+    let edited = board.replace("# Board", "# Renamed board");
+    let stamped = prepare_note_metadata(&edited, Some(board), "2026-11-13").unwrap();
+    let metadata = parse_metadata(&stamped).unwrap();
+    assert_eq!(metadata.created.as_deref(), Some("2026-11-13T21:54"));
+    assert_eq!(metadata.updated.as_deref(), Some("2026-11-13"));
+
     let plain = "# New\nBody `unchanged`.\n";
     let stamped = prepare_note_metadata(plain, None, "2026-11-02").unwrap();
     let metadata = parse_metadata(&stamped).unwrap();

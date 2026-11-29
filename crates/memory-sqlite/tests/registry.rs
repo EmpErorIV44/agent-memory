@@ -105,10 +105,7 @@ fn failed_rebuild_rolls_back_registration_permissions_and_every_projection() -> 
     fs::create_dir(&original)?;
     fs::create_dir(&broken)?;
     fs::write(original.join("original.md"), "# Original\nrollbackmarker\n")?;
-    fs::write(
-        broken.join("bad.md"),
-        "---\nid: [invalid-id]\n---\n# Broken",
-    )?;
+    fs::write(broken.join("bad.md"), b"\xff")?;
     let mut store = Store::open(&temp.path().join("index.sqlite"))?;
     store.create_project("demo")?;
     let original_id = store.register_source("demo", &original, true)?;

@@ -15,9 +15,9 @@ use cap_std::fs::Dir;
 pub use history::{get_revision, list_revisions, PublishedWriteError, Revision, RevisionDocument};
 pub use links::{extract_links, rewrite_links, DocumentLink};
 pub use metadata::{
-    current_date_utc, parse_metadata, prepare_note_metadata, validate_document_id,
-    validate_note_date, DocumentMetadata, Evidence, EvidenceKind, Memory, MemoryKind, MemoryStatus,
-    Relation, RelationKind,
+    current_date_utc, parse_metadata, parse_metadata_for_read, prepare_note_metadata,
+    validate_document_id, validate_note_date, DocumentMetadata, Evidence, EvidenceKind, Memory,
+    MemoryKind, MemoryStatus, MetadataWarning, ReadMetadata, Relation, RelationKind,
 };
 use pulldown_cmark::{Event, Parser, Tag, TagEnd};
 use sha2::{Digest, Sha256};
@@ -45,6 +45,9 @@ pub struct Document {
     pub updated: Option<String>,
     pub tags: Vec<String>,
     pub memory: Option<Memory>,
+    pub metadata_warnings: Vec<MetadataWarning>,
+    pub baseline_metadata_incomplete: bool,
+    pub baseline_metadata_project: Option<String>,
     pub content_hash: String,
     pub byte_size: u64,
     pub file_mtime_ns: i64,
@@ -55,14 +58,37 @@ pub struct Document {
 /// Read registered Markdown files recursively. Symbolic links are never followed.
 /// A failed read aborts the scan, so callers cannot mistake partial scans for deletions.
 pub fn read_source(root: &Path) -> Result<Vec<Document>> {
+    read_source_with(root, |text| {
+        Ok(ReadMetadata {
+            metadata: parse_metadata(text)?,
+            ..ReadMetadata::default()
+        })
+    })
+}
+
+/// Read Markdown for indexing, preserving text from notes with invalid metadata.
+/// Filesystem and UTF-8 errors still abort the scan.
+pub fn read_source_for_index(root: &Path) -> Result<Vec<Document>> {
+    read_source_with(root, |text| Ok(parse_metadata_for_read(text)))
+}
+
+fn read_source_with(
+    root: &Path,
+    parse: impl Copy + Fn(&str) -> Result<ReadMetadata>,
+) -> Result<Vec<Document>> {
     let directory = write::open_root(root).context("open registered source directory")?;
     let mut documents = Vec::new();
-    visit(&directory, Path::new(""), &mut documents)?;
+    visit(&directory, Path::new(""), &mut documents, parse)?;
     documents.sort_by(|a, b| a.relative_path.cmp(&b.relative_path));
     Ok(documents)
 }
 
-fn visit(directory: &Dir, relative: &Path, documents: &mut Vec<Document>) -> Result<()> {
+fn visit(
+    directory: &Dir,
+    relative: &Path,
+    documents: &mut Vec<Document>,
+    parse: impl Copy + Fn(&str) -> Result<ReadMetadata>,
+) -> Result<()> {
     for entry in directory.entries().context("read source directory")? {
         let entry = entry?;
         let file_type = entry.file_type()?;
@@ -80,7 +106,7 @@ fn visit(directory: &Dir, relative: &Path, documents: &mut Vec<Document>) -> Res
                 &parent,
                 Path::new(&name),
             )?);
-            visit(&child, &path, documents)?;
+            visit(&child, &path, documents, parse)?;
         } else if file_type.is_file()
             && path
                 .extension()
@@ -96,8 +122,12 @@ fn visit(directory: &Dir, relative: &Path, documents: &mut Vec<Document>) -> Res
             file.read_to_end(&mut bytes)?;
             let text = std::str::from_utf8(&bytes)
                 .with_context(|| format!("Markdown is not UTF-8: {}", path.display()))?;
-            let document_metadata = parse_metadata(text)
-                .with_context(|| format!("parse metadata: {}", path.display()))?;
+            let ReadMetadata {
+                metadata: document_metadata,
+                warnings: metadata_warnings,
+                baseline_metadata_incomplete,
+                baseline_metadata_project,
+            } = parse(text).with_context(|| format!("parse metadata: {}", path.display()))?;
             let modified = metadata
                 .modified()?
                 .duration_since(cap_std::time::SystemTime::from_std(std::time::UNIX_EPOCH))?;
@@ -112,6 +142,9 @@ fn visit(directory: &Dir, relative: &Path, documents: &mut Vec<Document>) -> Res
                 updated: document_metadata.updated,
                 tags: document_metadata.tags,
                 memory: document_metadata.memory,
+                metadata_warnings,
+                baseline_metadata_incomplete,
+                baseline_metadata_project,
                 content_hash: content_hash(&bytes),
                 byte_size: bytes.len() as u64,
                 file_mtime_ns: modified

@@ -8,6 +8,7 @@ pub use batch::{BatchEdit, BatchPlan, BatchResult};
 mod changes;
 pub mod config;
 mod context;
+mod coordination;
 mod discovery;
 pub use discovery::{DocumentSelector, MemoryListOptions};
 mod index;
@@ -28,7 +29,7 @@ pub use rename::{RenameEdit, RenameOperation, RenamePlan, RenameResult};
 pub use search_metadata::{SearchMode, SearchOptions};
 pub use semantic::{reciprocal_rank_fusion, HybridHit, SemanticCandidate, SemanticHit};
 
-pub const SCHEMA_VERSION: i64 = 8;
+pub const SCHEMA_VERSION: i64 = 10;
 
 pub struct Store {
     connection: Connection,
@@ -151,6 +152,14 @@ impl Store {
                 (
                     8,
                     include_str!("../../../migrations/008_semantic_vectors.sql"),
+                ),
+                (
+                    9,
+                    include_str!("../../../migrations/009_work_coordination.sql"),
+                ),
+                (
+                    10,
+                    include_str!("../../../migrations/010_index_metadata_warnings.sql"),
                 ),
             ] {
                 if current < target {
@@ -457,7 +466,7 @@ impl Store {
             memory_core::content_hash(content.as_bytes()) == content_hash,
             "document changed on disk; refresh memory_list or memory_search"
         );
-        let metadata = memory_core::parse_metadata(&content)?;
+        let metadata = memory_core::parse_metadata_for_read(&content).metadata;
         Ok(Some(FullDocument {
             stable_id,
             source_id,

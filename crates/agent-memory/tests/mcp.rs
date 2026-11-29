@@ -83,7 +83,8 @@ async fn scenario() -> Result<()> {
             "memory_search",
             "memory_sources",
             "memory_sync_status",
-            "memory_verify_evidence"
+            "memory_verify_evidence",
+            "memory_work_list"
         ]
     );
 

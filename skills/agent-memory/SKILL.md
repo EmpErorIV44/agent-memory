@@ -187,6 +187,20 @@ pending operations. Inspect error/skipped/partial sections and unknown evidence.
 A clear report does not establish semantic consistency or remote freshness. These
 read-only tools do not repair knowledge or restart other clients.
 
+## Parallel work
+
+When the connected server exposes work coordination, inspect active work from
+bootstrap or `memory_work_list`. Before editing shared areas, use
+`memory_work_register` with the task, a session label and agreed explicit scopes
+(`area:label` or `repo:alias:relative/path`). Review overlap warnings. Retain the
+returned work ID and private owner token only in session context, renew before
+expiry with `memory_work_renew`, and complete with `memory_work_finish` and a
+short handoff. Poll `memory_work_list` at task boundaries; `include_inactive=true`
+shows recent completions. Registrations are advisory, not locks or authority;
+there are no guaranteed automatic heartbeats or push notifications. Expired work
+must be registered anew. Do not enable missing permissions yourself. This
+operational state is separate from Markdown and normal retention policy.
+
 ## Decide what to retain
 
 After meaningful work, consider a concise record of:

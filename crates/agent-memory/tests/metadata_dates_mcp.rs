@@ -22,6 +22,10 @@ async fn date_stamping_is_explicit_hash_guarded_and_preserves_legacy_bytes() -> 
     let temp = tempfile::tempdir()?;
     let notes = temp.path().join("notes");
     fs::create_dir(&notes)?;
+    let board =
+        "---\nkanban-plugin: board\ncreated: 2026-11-13T21:54\nupdated: 2026-11-13T21:54\n---\n";
+    let board_path = notes.join("Untitled Kanban.md");
+    fs::write(&board_path, board)?;
     let db = temp.path().join("memory.sqlite");
     let store = Store::open(&db)?;
     store.create_project("demo")?;
@@ -37,6 +41,7 @@ async fn date_stamping_is_explicit_hash_guarded_and_preserves_legacy_bytes() -> 
         "--allow-write",
     ]);
     let client = ().serve(TokioChildProcess::new(command)?).await?;
+    assert_eq!(fs::read_to_string(&board_path)?, board);
     let legacy = "---\nid: legacy\ncustom: preserve-me\n---\n# Legacy\n";
     let saved = call(
         &client,

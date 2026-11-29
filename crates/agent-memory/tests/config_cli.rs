@@ -156,7 +156,7 @@ fn rebuild_is_atomic_and_config_is_authoritative() {
     ))
     .unwrap();
 
-    std::fs::write(&note, "---\nid: [unterminated\n---\n# Invalid\n").unwrap();
+    std::fs::write(&note, b"\xff").unwrap();
     save(
         &config,
         &json!({"version": 1, "projects": [

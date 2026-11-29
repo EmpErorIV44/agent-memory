@@ -47,6 +47,15 @@ remain. Retry listed omissions with `memory_get` or `memory_get_many`. True mean
 only that this selected baseline was returned completely, not that all relevant
 project knowledge was discovered or that remote knowledge is current.
 
+`index_warnings` reports metadata problems in readable sources. Entries include
+`source_id`, `path`, `field`, `reason`, and `baseline_incomplete`. The
+`required_unavailable_count` counts damaged required notes, including previously
+indexed required notes whose YAML is now unreadable. `required_unknown_count`
+counts other notes whose unreadable YAML prevents checking required status.
+Either count makes `baseline_complete` false. Details fit within the byte budget;
+`omitted_count` counts warning entries that did not fit. Run `doctor --project`
+to see current warning details independently of this budget.
+
 ## Optional task context
 
 After the required baseline, selected `preferences.entries` receive full reads.
@@ -73,6 +82,12 @@ the chunk alongside the document. Required baseline and selected preference
 documents still need complete reads.
 
 ## Git freshness and changes
+
+Bootstrap also includes a budgeted `coordination` overview of active work
+in the same database. It is admitted after full baseline/selected preferences and
+before task excerpts. Inspect `omitted_count` and use `memory_work_list` when
+needed. Bootstrap neither registers nor renews work; see
+[parallel session coordination](coordination.md).
 
 `freshness` contains one result per currently readable source, without owner root
 paths. Each has `source_id`, `status: ok|error` and `freshness`. An error has

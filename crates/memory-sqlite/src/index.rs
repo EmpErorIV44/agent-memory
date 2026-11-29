@@ -1,4 +1,4 @@
-use crate::{memories, new_id, IndexStats};
+use crate::{memories, new_id, IndexStats, Store};
 use anyhow::{ensure, Context, Result};
 use memory_core::Document;
 use rusqlite::{params, Transaction};
@@ -24,7 +24,7 @@ pub(crate) fn index_sources(
     let scans = sources
         .iter()
         .map(|(id, root)| {
-            let documents = memory_core::read_source(Path::new(root))?;
+            let documents = memory_core::read_source_for_index(Path::new(root))?;
             let mut ids = HashSet::new();
             for document in &documents {
                 if let Some(id) = &document.stable_id {
@@ -88,6 +88,21 @@ pub(crate) fn index_sources(
             })
             .collect::<Result<Vec<_>>>()?;
 
+        // Capture required status before stale projections are removed, including
+        // when unreadable YAML destroys the stable ID and replaces the row.
+        let prior_baselines = documents
+            .iter()
+            .zip(&matches)
+            .map(|(document, previous)| {
+                if document.metadata_warnings.is_empty() || document.memory.is_some() {
+                    return Ok(Vec::new());
+                }
+                previous
+                    .or_else(|| by_path.get(document.relative_path.as_str()).copied())
+                    .map_or(Ok(Vec::new()), |old| prior_baseline_projects(tx, old.id))
+            })
+            .collect::<Result<Vec<_>>>()?;
+
         // Remove obsolete identities before inserting replacements at the same path/ID.
         for old in existing.iter().filter(|old| !used.contains(&old.id)) {
             tx.execute("DELETE FROM documents WHERE id=?1", [old.id])?;
@@ -111,7 +126,9 @@ pub(crate) fn index_sources(
                 )?;
             }
         }
-        for (document, previous) in documents.iter().zip(matches) {
+        for ((document, previous), prior_projects) in
+            documents.iter().zip(matches).zip(prior_baselines)
+        {
             let unchanged = previous.is_some_and(|old| {
                 old.hash == document.content_hash
                     && old.path == document.relative_path
@@ -160,6 +177,23 @@ pub(crate) fn index_sources(
                 "UPDATE documents SET authored_created=?1, authored_updated=?2, tags_json=?3, title=?4 WHERE id=?5",
                 params![document.created, document.updated, serde_json::to_string(&document.tags)?, document.title.as_deref().unwrap_or_else(|| document.chunks.first().map_or("", |chunk| chunk.heading.as_str())), document_id],
             )?;
+            if document.metadata_warnings.is_empty() {
+                tx.execute(
+                    "DELETE FROM index_metadata_warnings WHERE document_id=?1",
+                    [document_id],
+                )?;
+            } else {
+                tx.execute(
+                    "INSERT OR REPLACE INTO index_metadata_warnings VALUES (?1,?2,?3,?4,?5)",
+                    params![
+                        document_id,
+                        serde_json::to_string(&document.metadata_warnings)?,
+                        document.baseline_metadata_incomplete,
+                        document.baseline_metadata_project,
+                        serde_json::to_string(&prior_projects)?,
+                    ],
+                )?;
+            }
             link_documents.push((document_id, document.clone()));
             if let Some(memory) = &document.memory {
                 projections.push((document_id, source_id, memory.clone()));
@@ -184,6 +218,66 @@ pub(crate) fn index_sources(
         crate::changes::capture(tx, project)?;
     }
     Ok(stats)
+}
+
+fn prior_baseline_projects(tx: &Transaction<'_>, document_id: i64) -> Result<Vec<String>> {
+    let mut query = tx.prepare(
+        "SELECT p.name FROM memories m JOIN projects p ON p.id=m.project_id
+         JOIN documents d ON d.id=m.document_id
+         WHERE d.id=?1 AND m.status='accepted'
+           AND NOT EXISTS (SELECT 1 FROM json_each(d.tags_json) WHERE value IN ('recall/task','recall:task'))
+           AND (m.kind='constraint' OR EXISTS (
+               SELECT 1 FROM json_each(d.tags_json)
+               WHERE value IN ('recall/always','recall:always','preference','preferences')
+           ))
+         UNION
+         SELECT value FROM index_metadata_warnings w, json_each(w.prior_baseline_projects_json)
+         WHERE w.document_id=?1",
+    )?;
+    let rows = query.query_map([document_id], |row| row.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct IndexWarning {
+    pub source_id: i64,
+    pub path: String,
+    pub field: String,
+    pub reason: String,
+    pub baseline_incomplete: bool,
+}
+
+impl Store {
+    /// Current indexed metadata warnings for this project's readable sources.
+    pub fn index_warnings(&self, project: &str) -> Result<Vec<IndexWarning>> {
+        let project_id = self.project_id(project)?;
+        let mut query = self.connection.prepare(
+            "SELECT d.source_id, d.relative_path, w.warnings_json,
+                    (w.baseline_incomplete AND (w.declared_project IS NULL OR w.declared_project=?2))
+                    OR EXISTS (SELECT 1 FROM json_each(w.prior_baseline_projects_json) WHERE value=?2)
+             FROM index_metadata_warnings w JOIN documents d ON d.id=w.document_id
+             JOIN project_sources ps ON ps.source_id=d.source_id
+             WHERE ps.project_id=?1 AND ps.can_read=1 ORDER BY d.source_id,d.relative_path",
+        )?;
+        let mut rows = query.query(params![project_id, project])?;
+        let mut warnings = Vec::new();
+        while let Some(row) = rows.next()? {
+            let source_id = row.get(0)?;
+            let path: String = row.get(1)?;
+            let fields: String = row.get(2)?;
+            let baseline_incomplete = row.get(3)?;
+            for warning in serde_json::from_str::<Vec<memory_core::MetadataWarning>>(&fields)? {
+                warnings.push(IndexWarning {
+                    source_id,
+                    path: path.clone(),
+                    field: warning.field,
+                    reason: warning.reason,
+                    baseline_incomplete,
+                });
+            }
+        }
+        Ok(warnings)
+    }
 }
 
 fn insert_chunks(tx: &Transaction<'_>, document_id: i64, document: &Document) -> Result<()> {

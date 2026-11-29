@@ -1,5 +1,11 @@
 # Agent Memory project
 
+Use sub-agents for independent implementation tasks, code review and regression
+testing without asking for additional permission. Run an independent regression
+check for new features. The primary agent owns integration, resolves reported
+regressions and verifies the final result. This authorization applies to work in
+this repository; it does not authorize publishing code or unrelated actions.
+
 This repository maps explicitly to the Agent Memory MCP project `agent-memory`.
 For project work, use its memory alongside any task-specific skill, including
 explicitly invoked skills. Bootstrap once per session/project with

@@ -30,6 +30,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Coordinate temporary work across sessions sharing this database.
+    Work {
+        #[command(subcommand)]
+        command: WorkCommand,
+    },
     /// Aggregate local memory checks; unavailable checks are reported explicitly.
     Health {
         #[arg(long)]
@@ -193,10 +198,15 @@ enum Command {
         #[arg(long)]
         source_id: i64,
     },
-    /// Diagnose an existing database and project sources without modifying them.
+    /// Diagnose a registered project or scan an Obsidian vault without modifying it.
+    #[command(group(clap::ArgGroup::new("doctor_target").required(true).args(["project", "vault"])))]
     Doctor {
+        /// Check an existing database and its registered sources.
         #[arg(long)]
-        project: String,
+        project: Option<String>,
+        /// Preview indexing a vault directory without opening SQLite.
+        #[arg(long, value_name = "PATH")]
+        vault: Option<PathBuf>,
     },
     /// Read the last persisted Git synchronization attempt (does not contact the remote).
     GitSyncStatus {
@@ -215,6 +225,9 @@ enum Command {
         /// Enable memory_write (also requires a writable source binding).
         #[arg(long)]
         allow_write: bool,
+        /// Enable temporary work registration, renewal and completion; independent of note writes.
+        #[arg(long)]
+        allow_coordination: bool,
         #[arg(long, value_enum, default_value = "confirm")]
         write_policy: mcp::WritePolicy,
         /// Opt in writable source IDs for automatic Git commit and push.
@@ -315,6 +328,57 @@ enum Command {
         #[arg(long, conflicts_with = "paths_only")]
         explain: bool,
         query: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum WorkCommand {
+    /// Register work and return its private owner token plus advisory overlaps.
+    Register {
+        #[arg(long)]
+        project: String,
+        #[arg(long)]
+        session: String,
+        #[arg(long)]
+        task: String,
+        /// area:label or repo:alias:relative/path; repeat for multiple scopes.
+        #[arg(long = "scope", required = true)]
+        scopes: Vec<String>,
+        #[arg(long, default_value_t = 1800)]
+        ttl_secs: u64,
+    },
+    /// Extend an active registration; expired work cannot be revived.
+    Renew {
+        #[arg(long)]
+        project: String,
+        #[arg(long)]
+        work_id: String,
+        #[arg(long)]
+        owner_token: String,
+        #[arg(long, default_value_t = 1800)]
+        ttl_secs: u64,
+    },
+    /// Finish active work and publish a short result for other sessions.
+    Finish {
+        #[arg(long)]
+        project: String,
+        #[arg(long)]
+        work_id: String,
+        #[arg(long)]
+        owner_token: String,
+        #[arg(long)]
+        result: String,
+    },
+    /// List active work, optionally including retained finished and expired work.
+    List {
+        #[arg(long)]
+        project: String,
+        #[arg(long)]
+        include_inactive: bool,
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+        #[arg(long, default_value_t = 0)]
+        offset: usize,
     },
 }
 
@@ -518,8 +582,12 @@ async fn main() -> Result<()> {
             }
         };
     }
-    if let Command::Doctor { project } = &cli.command {
-        let report = doctor::run(&cli.database, project)?;
+    if let Command::Doctor { project, vault } = &cli.command {
+        let report = if let Some(vault) = vault {
+            doctor::run_vault(vault)
+        } else {
+            doctor::run(&cli.database, project.as_deref().expect("doctor target"))?
+        };
         println!("{}", serde_json::to_string_pretty(&report)?);
         anyhow::ensure!(
             report["healthy"] == true,
@@ -531,6 +599,7 @@ async fn main() -> Result<()> {
         response_format,
         project,
         allow_write,
+        allow_coordination,
         write_policy,
         git_sync_source,
         git_sync_after_write,
@@ -541,7 +610,10 @@ async fn main() -> Result<()> {
         return mcp::run(
             cli.database,
             project,
-            allow_write,
+            mcp::Permissions {
+                allow_write,
+                allow_coordination,
+            },
             write_policy,
             git_runtime::Options {
                 source_ids: git_sync_source,
@@ -560,6 +632,36 @@ async fn main() -> Result<()> {
     };
     let mut store = Store::open(&cli.database)?;
     match cli.command {
+        Command::Work { command } => {
+            let value = match command {
+                WorkCommand::Register {
+                    project,
+                    session,
+                    task,
+                    scopes,
+                    ttl_secs,
+                } => store.work_register(&project, &session, &task, &scopes, ttl_secs)?,
+                WorkCommand::Renew {
+                    project,
+                    work_id,
+                    owner_token,
+                    ttl_secs,
+                } => store.work_renew(&project, &work_id, &owner_token, ttl_secs)?,
+                WorkCommand::Finish {
+                    project,
+                    work_id,
+                    owner_token,
+                    result,
+                } => store.work_finish(&project, &work_id, &owner_token, &result)?,
+                WorkCommand::List {
+                    project,
+                    include_inactive,
+                    limit,
+                    offset,
+                } => store.work_list(&project, include_inactive, limit, offset)?,
+            };
+            println!("{}", serde_json::to_string_pretty(&value)?);
+        }
         Command::RuntimeInfo { project } => {
             let sources = store.sources(&project)?;
             println!(
@@ -1002,6 +1104,9 @@ async fn main() -> Result<()> {
         }
         Command::Index { project } => {
             let stats = store.index(&project)?;
+            for warning in store.index_warnings(&project)? {
+                eprintln!("Metadata warning: {}", serde_json::to_string(&warning)?);
+            }
             println!(
                 "added={} updated={} unchanged={} deleted={}",
                 stats.added, stats.updated, stats.unchanged, stats.deleted

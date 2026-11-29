@@ -191,3 +191,19 @@ dates and empty tags until the next successful index refresh, which backfills
 even documents with unchanged content hashes. Memory list/get stay index-only;
 full-document reads parse the same fields from hash-verified source content.
 See [note dates and tags](../docs/note-metadata.md).
+
+## Work coordination (v9)
+
+`009_work_coordination.sql` adds project-scoped, short-lived `work_items` shared
+by concurrent sessions using one index. These rows are disposable operational
+state, not Markdown projections or durable knowledge. Tokens are stored only as
+SHA-256 hashes. Deleting a project cascades to its registrations; rebuilding
+retained projects in place preserves them, but a new index or portable restore
+does not recreate them. See [coordination](../docs/coordination.md), including
+the requirement to update and restart old database processes before migration.
+
+## Index metadata warnings (v10)
+
+`010_index_metadata_warnings.sql` stores diagnostics alongside documents in the
+rebuildable index. Required status from a previously indexed note is retained
+while its classification is damaged. Repair or deletion clears those diagnostics.

@@ -3,7 +3,7 @@ use anyhow::Result;
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde_json::{json, Value};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
     io::{Read, Seek, SeekFrom},
     path::Path,
@@ -27,6 +27,120 @@ fn check(
 
 fn report(checks: Vec<Value>) -> Value {
     json!({"healthy":!checks.iter().any(|item| item["status"] == "error"),"checks":checks})
+}
+
+/// Preview a standalone source using the same scanner as the index.
+pub fn run_vault(vault: &Path) -> Value {
+    let mut checks = Vec::new();
+    let documents = match fs::canonicalize(vault)
+        .map_err(anyhow::Error::from)
+        .and_then(|root| memory_core::read_source_for_index(&root))
+    {
+        Ok(documents) => documents,
+        Err(error) => {
+            check(
+                &mut checks,
+                "vault_scan",
+                "error",
+                format!("{error:#}"),
+                None,
+            );
+            let mut result = report(checks);
+            result["summary"] = Value::Null;
+            result["files"] = json!([]);
+            return result;
+        }
+    };
+
+    let mut document_ids = HashMap::new();
+    let mut memory_ids = HashMap::new();
+    let mut files = Vec::new();
+    let mut searchable_files = 0;
+    let mut metadata_warning_files = 0;
+    let mut projected_memory_files = 0;
+    for document in &documents {
+        let path = document.relative_path.as_str();
+        let searchable = !document.chunks.is_empty();
+        searchable_files += usize::from(searchable);
+        metadata_warning_files += usize::from(!document.metadata_warnings.is_empty());
+
+        if let Some(id) = document.stable_id.as_deref() {
+            if let Some(first) = first_duplicate(&mut document_ids, id, path) {
+                checks.push(json!({"name":"duplicate_document_id","status":"error",
+                    "path":path,"first_path":first,"field":"id","id":id,
+                    "message":"Duplicate document ID in vault would prevent indexing"}));
+            }
+        }
+        let memory = if let Some(memory) = &document.memory {
+            projected_memory_files += 1;
+            if let Some(first) = first_duplicate(
+                &mut memory_ids,
+                (memory.project.as_str(), memory.id.as_str()),
+                path,
+            ) {
+                checks.push(json!({"name":"duplicate_memory_id","status":"error",
+                    "path":path,"first_path":first,"field":"memory.id","id":memory.id,
+                    "project":memory.project,
+                    "message":"Duplicate Memory ID in declared project would prevent projection"}));
+            }
+            "valid"
+        } else if document
+            .metadata_warnings
+            .iter()
+            .any(|warning| matches!(warning.field.as_str(), "frontmatter" | "memory" | "tags"))
+        {
+            "unavailable"
+        } else {
+            "absent"
+        };
+        files.push(json!({"path":path,"searchable":searchable,"memory":memory}));
+        checks.extend(metadata_checks(document, None, None));
+    }
+
+    let mut result = report(checks);
+    result["summary"] = json!({"markdown_files":documents.len(),
+        "searchable_files":searchable_files,"metadata_warning_files":metadata_warning_files,
+        "projected_memory_files":projected_memory_files});
+    result["files"] = json!(files);
+    result
+}
+
+fn first_duplicate<'a, K: Eq + std::hash::Hash>(
+    seen: &mut HashMap<K, &'a str>,
+    id: K,
+    path: &'a str,
+) -> Option<&'a str> {
+    use std::collections::hash_map::Entry;
+    match seen.entry(id) {
+        Entry::Occupied(entry) => Some(*entry.get()),
+        Entry::Vacant(entry) => {
+            entry.insert(path);
+            None
+        }
+    }
+}
+
+fn metadata_checks<'a>(
+    document: &'a memory_core::Document,
+    source_id: Option<i64>,
+    project: Option<&str>,
+) -> impl Iterator<Item = Value> + 'a {
+    let baseline_incomplete = document.baseline_metadata_incomplete
+        && project.is_none_or(|project| {
+            document
+                .baseline_metadata_project
+                .as_deref()
+                .is_none_or(|declared| declared == project)
+        });
+    document.metadata_warnings.iter().map(move |warning| {
+        let mut row = json!({"name":"source_metadata","status":"warning",
+            "path":document.relative_path,"field":warning.field,"message":warning.reason,
+            "baseline_incomplete":baseline_incomplete});
+        if let Some(id) = source_id {
+            row["source_id"] = json!(id);
+        }
+        row
+    })
 }
 
 // Only local read-only Git operations use this helper. Discard stderr: it may
@@ -407,7 +521,7 @@ pub fn run(database: &Path, project: &str) -> Result<Value> {
             );
             continue;
         }
-        match memory_core::read_source(root) {
+        match memory_core::read_source_for_index(root) {
             Ok(documents) => {
                 let mut document_ids = HashSet::new();
                 let duplicate_document = documents
@@ -421,6 +535,9 @@ pub fn run(database: &Path, project: &str) -> Result<Value> {
                     .any(|memory| !memory_ids.insert(memory.id.clone()));
                 if duplicate_document || duplicate_memory {
                     check(&mut checks,"source_identifiers","error","Duplicate document IDs in source or Memory IDs in project would prevent indexing",Some(id));
+                }
+                for document in &documents {
+                    checks.extend(metadata_checks(document, Some(id), Some(project)));
                 }
                 check(
                     &mut checks,
@@ -437,7 +554,7 @@ pub fn run(database: &Path, project: &str) -> Result<Value> {
                 &mut checks,
                 "source_markdown",
                 "error",
-                "Source cannot be scanned or contains invalid UTF-8/Markdown metadata",
+                "Source cannot be scanned or contains invalid UTF-8",
                 Some(id),
             ),
         }

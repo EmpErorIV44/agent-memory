@@ -11,12 +11,15 @@ fn authored_metadata_survives_index_rebuild_and_preserves_read_scope() -> Result
     let root = temp.path().join("notes");
     fs::create_dir(&root)?;
     fs::write(root.join("note.md"), NOTE)?;
+    let kanban = "---\nkanban-plugin: board\ncreated: 2026-11-13T21:54\nupdated: '2026-11-13T21:54:00'\n---\n";
+    fs::write(root.join("Untitled Kanban.md"), kanban)?;
     let db = temp.path().join("index.sqlite");
     let mut store = Store::open(&db)?;
     store.create_project("demo")?;
     store.create_project("other")?;
     let source = store.register_source("demo", &root, false)?;
     store.index("demo")?;
+    assert_eq!(fs::read_to_string(root.join("Untitled Kanban.md"))?, kanban);
     assert_eq!(store.search("demo", "title:Authored")?.len(), 1);
     assert!(store.search("other", "title:Authored")?.is_empty());
     let first = store.get_memory("demo", "claim")?.unwrap();
@@ -79,7 +82,7 @@ fn schema_seven_backfills_unchanged_files_on_next_scan_without_rewriting_markdow
     drop(store);
     // Model a pre-v7 index containing an already indexed, unchanged source file.
     let connection = Connection::open(&db)?;
-    connection.execute_batch("DROP TABLE semantic_vectors; ALTER TABLE documents DROP COLUMN authored_created; ALTER TABLE documents DROP COLUMN authored_updated; ALTER TABLE documents DROP COLUMN tags_json; PRAGMA user_version=6;")?;
+    connection.execute_batch("DROP TABLE index_metadata_warnings; DROP TABLE work_items; DROP TABLE semantic_vectors; ALTER TABLE documents DROP COLUMN authored_created; ALTER TABLE documents DROP COLUMN authored_updated; ALTER TABLE documents DROP COLUMN tags_json; PRAGMA user_version=6;")?;
     drop(connection);
     let mut store = Store::open(&db)?;
     let migrated = store.get_memory("demo", "claim")?.unwrap();

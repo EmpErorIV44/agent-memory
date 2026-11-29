@@ -333,14 +333,21 @@ impl Store {
             let document = self
                 .get_document_by_path(project, source_id, &path, &hash)?
                 .context("context document changed; retry after refreshing index")?;
-            let metadata = memory_core::parse_metadata(&document.content)?;
-            if metadata.memory.as_ref().is_some_and(|memory| {
-                memory.project != project
-                    || matches!(
-                        memory.status,
-                        MemoryStatus::Deprecated | MemoryStatus::Superseded
-                    )
-            }) {
+            let read = memory_core::parse_metadata_for_read(&document.content);
+            // Explicit searches can still find the document, but incomplete
+            // classification cannot establish eligibility for automatic recall.
+            if read
+                .warnings
+                .iter()
+                .any(|warning| matches!(warning.field.as_str(), "frontmatter" | "memory" | "tags"))
+                || read.metadata.memory.as_ref().is_some_and(|memory| {
+                    memory.project != project
+                        || matches!(
+                            memory.status,
+                            MemoryStatus::Deprecated | MemoryStatus::Superseded
+                        )
+                })
+            {
                 continue;
             }
             let content = if let Some((start, end)) = lines {

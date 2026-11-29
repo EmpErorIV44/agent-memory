@@ -15,10 +15,12 @@ tags: [architecture, search]
 Project knowledge belongs here.
 ```
 
-`created` and `updated` are calendar dates in exact `YYYY-MM-DD` form, with a
-valid Gregorian day and a year from 0001 through 9999. They may be quoted YAML
-strings or plain YAML dates. When both exist, `created` must not be later than
-`updated`. These dates describe the note, not when SQLite indexed it, when the
+`created` and `updated` accept `YYYY-MM-DD` and Obsidian local date-time values
+(`YYYY-MM-DDTHH:MM` or `YYYY-MM-DDTHH:MM:SS`). The date must be a valid
+Gregorian day in years 0001 through 9999. Values may be quoted or plain YAML
+scalars and are returned as authored, including the time. When both exist,
+the calendar day of `created` must not be later than that of `updated`.
+These dates describe the note, not when SQLite indexed it, when the
 filesystem last changed, or whether its claims were verified.
 
 `tags` is an optional list of up to 64 unique strings. Each tag must be nonempty,
@@ -26,6 +28,22 @@ without surrounding whitespace or control characters, and at most 128 UTF-8
 bytes. Matching is case-sensitive. A missing list defaults to empty. Unknown
 root-level frontmatter fields remain supported; dates and tags do not change
 source access permissions or logical Memory status.
+
+## Metadata warnings
+
+Indexing and full-document reads keep the text and valid fields when a note
+has invalid metadata, so typos in Obsidian properties do not block search.
+An invalid `memory` block or unreadable frontmatter prevents structured Memory
+projection. Invalid tags also prevent projection because they can affect recall
+tier. These notes are available to explicit search but excluded from automatic
+task excerpts until their classification is readable. Authoring operations
+continue to validate metadata strictly, including source-wide batch and rename
+validation.
+
+The `index` command prints warning details on stderr. `doctor --project`
+reports current source warnings without updating SQLite, and bootstrap reports
+indexed warnings within its byte budget. Fixing the source clears the
+warning on the next check or refresh.
 
 ## Reading and indexing
 

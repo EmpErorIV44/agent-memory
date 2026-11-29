@@ -47,6 +47,20 @@ pub struct DocumentMetadata {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MetadataWarning {
+    pub field: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Default)]
+pub struct ReadMetadata {
+    pub metadata: DocumentMetadata,
+    pub warnings: Vec<MetadataWarning>,
+    pub baseline_metadata_incomplete: bool,
+    pub baseline_metadata_project: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Memory {
     #[serde(deserialize_with = "string")]
@@ -253,6 +267,27 @@ pub fn current_date_utc() -> Result<String> {
     Ok(date)
 }
 
+/// Validate a note date or an Obsidian local date and time, and return its calendar day.
+fn authored_calendar_day(value: &str) -> Result<&str> {
+    let (day, time) = value
+        .split_once('T')
+        .map_or((value, None), |(day, time)| (day, Some(time)));
+    validate_note_date(day)?;
+    if let Some(time) = time {
+        let format = match time.len() {
+            5 => "%H:%M",
+            8 => "%H:%M:%S",
+            _ => anyhow::bail!("time must use HH:MM or HH:MM:SS"),
+        };
+        let parsed = chrono::NaiveTime::parse_from_str(time, format)?;
+        ensure!(
+            parsed.format(format).to_string() == time,
+            "time must use HH:MM or HH:MM:SS"
+        );
+    }
+    Ok(day)
+}
+
 fn optional_memory<'de, D: Deserializer<'de>>(
     deserializer: D,
 ) -> std::result::Result<Option<Memory>, D::Error> {
@@ -303,56 +338,71 @@ pub fn parse_metadata(text: &str) -> Result<DocumentMetadata> {
         validate_document_id(id).context("invalid document.id")?;
     }
     if let Some(title) = &metadata.title {
-        ensure!(
-            !title.trim().is_empty(),
-            "document.title must be nonempty when present"
-        );
+        validate_title(title)?;
     }
     if let Some(memory) = &metadata.memory {
         memory.validate()?;
     }
-    for (name, date) in [
-        ("created", &metadata.created),
-        ("updated", &metadata.updated),
-    ] {
-        if let Some(date) = date {
-            validate_note_date(date).with_context(|| format!("invalid document.{name}"))?;
-        }
-    }
-    if let (Some(created), Some(updated)) = (&metadata.created, &metadata.updated) {
+    let created_day = metadata
+        .created
+        .as_deref()
+        .map(authored_calendar_day)
+        .transpose()
+        .context("invalid document.created")?;
+    let updated_day = metadata
+        .updated
+        .as_deref()
+        .map(authored_calendar_day)
+        .transpose()
+        .context("invalid document.updated")?;
+    validate_date_order(created_day, updated_day)?;
+    validate_tags(&metadata.tags)?;
+    Ok(metadata)
+}
+
+fn validate_title(title: &str) -> Result<()> {
+    ensure!(
+        !title.trim().is_empty(),
+        "document.title must be nonempty when present"
+    );
+    Ok(())
+}
+
+fn validate_date_order(created: Option<&str>, updated: Option<&str>) -> Result<()> {
+    if let (Some(created), Some(updated)) = (created, updated) {
         ensure!(
             created <= updated,
             "document.created must not be later than document.updated"
         );
     }
+    Ok(())
+}
+
+fn validate_tags(values: &[String]) -> Result<()> {
     ensure!(
-        metadata.tags.len() <= 64,
+        values.len() <= 64,
         "document.tags must contain at most 64 tags"
     );
     let mut tags = HashSet::new();
-    for tag in &metadata.tags {
+    for tag in values {
         ensure!(!tag.is_empty() && tag.trim() == tag && tag.len() <= 128 && !tag.chars().any(char::is_control), "tags must be nonempty unpadded strings of at most 128 bytes without control characters");
         ensure!(tags.insert(tag), "duplicate document tag");
     }
     ensure!(
-        !(metadata
-            .tags
+        !(values
             .iter()
             .any(|tag| tag == "recall/always" || tag == "recall:always")
-            && metadata
-                .tags
+            && values
                 .iter()
                 .any(|tag| tag == "recall/task" || tag == "recall:task")),
         "recall/always and recall/task cannot be combined"
     );
-    if metadata
-        .tags
+    if values
         .iter()
         .any(|tag| tag == "recall/task" || tag == "recall:task")
     {
         ensure!(
-            metadata
-                .tags
+            values
                 .iter()
                 .filter_map(|tag| tag
                     .strip_prefix("topic/")
@@ -361,7 +411,159 @@ pub fn parse_metadata(text: &str) -> Result<DocumentMetadata> {
             "topic tags must contain at least one word"
         );
     }
-    Ok(metadata)
+    Ok(())
+}
+
+/// Read authored metadata without making a malformed note unavailable to search.
+/// This projection is for reads and indexing. Write validation uses `parse_metadata`.
+pub fn parse_metadata_for_read(text: &str) -> ReadMetadata {
+    use serde_yaml_ng::{Mapping, Value};
+
+    if let Ok(metadata) = parse_metadata(text) {
+        return ReadMetadata {
+            metadata,
+            ..ReadMetadata::default()
+        };
+    }
+    let mut read = ReadMetadata::default();
+    let fields = match frontmatter(text).and_then(|frontmatter| {
+        let (yaml, _) = frontmatter.context("missing YAML frontmatter")?;
+        serde_yaml_ng::from_str::<Mapping>(yaml).map_err(|error| {
+            if let Some(location) = error.location() {
+                anyhow::anyhow!(
+                    "invalid YAML mapping at frontmatter line {}, column {}",
+                    location.line(),
+                    location.column()
+                )
+            } else {
+                anyhow::anyhow!("frontmatter must contain a valid YAML mapping")
+            }
+        })
+    }) {
+        Ok(fields) => fields,
+        Err(error) => {
+            read.warn("frontmatter", error);
+            return read;
+        }
+    };
+
+    fn field<T>(
+        fields: &Mapping,
+        name: &str,
+        read: &mut ReadMetadata,
+        parse: impl FnOnce(DocumentMetadata) -> Result<T>,
+    ) -> Option<T> {
+        let key = Value::String(name.to_owned());
+        let value = fields.get(&key)?;
+        // Reuse the strict field deserializers, including rejection of YAML
+        // types that serde may otherwise coerce to strings.
+        let only_field = Mapping::from_iter([(key, value.clone())]);
+        let result = serde_yaml_ng::from_value(Value::Mapping(only_field))
+            .map_err(|_| {
+                let reason = match name {
+                    "tags" => "expected a list of strings",
+                    "memory" => "expected a Memory mapping with valid fields and values",
+                    _ => "expected a string",
+                };
+                anyhow::anyhow!("{reason}")
+            })
+            .and_then(parse);
+        match result {
+            Ok(value) => Some(value),
+            Err(error) => {
+                read.warn(name, error);
+                None
+            }
+        }
+    }
+
+    read.metadata.stable_id = field(&fields, "id", &mut read, |metadata| {
+        let id = metadata.stable_id.context("id must be a string")?;
+        validate_document_id(&id)?;
+        Ok(id)
+    });
+    read.metadata.title = field(&fields, "title", &mut read, |metadata| {
+        let title = metadata.title.context("title must be a string")?;
+        validate_title(&title)?;
+        Ok(title)
+    });
+    let parse_date = |value: Option<String>| {
+        let value = value.context("date must be a string")?;
+        authored_calendar_day(&value)?;
+        Ok::<_, anyhow::Error>(value)
+    };
+    read.metadata.created = field(&fields, "created", &mut read, |metadata| {
+        parse_date(metadata.created)
+    });
+    read.metadata.updated = field(&fields, "updated", &mut read, |metadata| {
+        parse_date(metadata.updated)
+    });
+    fn calendar_day(value: &str) -> &str {
+        value.split_once('T').map_or(value, |(day, _)| day)
+    }
+    if let Err(error) = validate_date_order(
+        read.metadata.created.as_deref().map(calendar_day),
+        read.metadata.updated.as_deref().map(calendar_day),
+    ) {
+        read.metadata.updated = None;
+        read.warn("updated", error);
+    }
+    read.metadata.tags = field(&fields, "tags", &mut read, |metadata| {
+        validate_tags(&metadata.tags)?;
+        Ok(metadata.tags)
+    })
+    .unwrap_or_default();
+    read.metadata.memory = field(&fields, "memory", &mut read, |metadata| {
+        let memory = metadata.memory.context("memory must be a mapping")?;
+        memory.validate()?;
+        Ok(memory)
+    });
+    // A bad tag list can hide recall/task or recall/always. Without a reliable
+    // tier, leave the text searchable without classifying it as structured Memory.
+    if read.warnings.iter().any(|warning| warning.field == "tags") {
+        read.metadata.memory = None;
+    }
+    if read.metadata.memory.is_none() {
+        if let Some(memory) = fields.get("memory") {
+            let tags = fields.get("tags").map_or(&[][..], |value| {
+                value
+                    .as_sequence()
+                    .map_or_else(|| std::slice::from_ref(value), Vec::as_slice)
+            });
+            let tagged = |values: &[&str]| {
+                tags.iter()
+                    .filter_map(Value::as_str)
+                    .any(|tag| values.contains(&tag))
+            };
+            let status = memory
+                .get("status")
+                .cloned()
+                .and_then(|value| serde_yaml_ng::from_value::<MemoryStatus>(value).ok());
+            let always = tagged(&["recall/always", "recall:always"]);
+            let task = tagged(&["recall/task", "recall:task"]);
+            let legacy_required = memory.get("kind").and_then(Value::as_str) == Some("constraint")
+                || tagged(&["preference", "preferences"]);
+            read.baseline_metadata_incomplete = (always || (!task && legacy_required))
+                && status.is_none_or(|status| status == MemoryStatus::Accepted);
+            if read.baseline_metadata_incomplete {
+                read.baseline_metadata_project = memory
+                    .get("project")
+                    .and_then(Value::as_str)
+                    .filter(|project| validate_document_id(project).is_ok())
+                    .map(str::to_owned);
+            }
+        }
+    }
+    read
+}
+
+impl ReadMetadata {
+    fn warn(&mut self, field: &str, error: anyhow::Error) {
+        self.warnings.push(MetadataWarning {
+            field: field.to_owned(),
+            reason: format!("{error:#}").chars().take(512).collect(),
+        });
+    }
 }
 
 /// Explicitly normalize note metadata for an application-managed write.

@@ -164,7 +164,7 @@ async fn health_refreshes_matches_cli_and_reports_unknown_evidence_without_mutat
     assert_eq!(fs::read_to_string(notes.join("a.md"))?, a);
     assert!(!notes.join(".agent-memory-operations").exists());
     // A failed refresh must not silently report stale indexed findings as current.
-    fs::write(notes.join("b.md"), "---\nmemory: invalid\n---\n")?;
+    fs::write(notes.join("b.md"), b"\xff")?;
     let failed = call(&client, "memory_health", json!({"project":"demo"}))
         .await?
         .structured_content
