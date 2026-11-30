@@ -1,8 +1,8 @@
 # Project session bootstrap
 
 `memory_bootstrap` assembles the initial project memory in one call. Markdown
-remains authoritative and untrusted; the result grants no permissions and does
-not verify implementation evidence or decide which assertions are true.
+remains the source of authored knowledge. Treat the returned notes and review
+warnings as evidence to inspect before relying on a claim.
 
 ```json
 {"project":"demo","task":"Change delivery scheduling","max_bytes":65536,"fetch":false}
@@ -80,6 +80,18 @@ the same unchanged chunk twice. Read full task notes when omitted context matter
 or before editing them. Prefer `source_id + path` for full reads to avoid returning
 the chunk alongside the document. Required baseline and selected preference
 documents still need complete reads.
+
+## Review warnings
+
+Selected baseline documents, task preferences and general task excerpts may
+carry `review_warnings` for open manual reviews, edits since the last review, and
+changed or missing local Git evidence. Warning text counts toward `max_bytes`. When a full baseline or
+preference document would exceed the budget with warning details, bootstrap
+tries to include the full note with just the warning kind, review ID or Git
+status, and `detail_truncated: true`.
+See [stale knowledge reviews](review-queue.md) for opening, looking up and
+resolving a review. For CLI Git warnings, pass the owner's mapping with
+`--evidence-repository PROJECT:ALIAS=PATH`.
 
 ## Git freshness and changes
 

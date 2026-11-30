@@ -211,7 +211,7 @@ fn schema_eight_upgrade_preserves_indexed_note_identity_and_search() -> Result<(
     drop(store);
     let connection = rusqlite::Connection::open(&db)?;
     connection.execute_batch(
-        "DROP TABLE index_metadata_warnings; DROP TABLE work_items; PRAGMA user_version=8;",
+        "DROP TABLE manual_reviews; DROP TABLE index_metadata_warnings; DROP TABLE work_items; PRAGMA user_version=8;",
     )?;
     drop(connection);
     let mut store = Store::open(&db)?;

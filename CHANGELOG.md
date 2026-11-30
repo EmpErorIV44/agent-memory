@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.7.0
+
+- Flag Markdown documents for review through CLI and MCP. Record the outcome
+  with a short result and, for replacements, a link to the successor document.
+- Show open review flags and changed or missing local Git evidence alongside
+  selected notes in task context and bootstrap.
+- Require the reviewed document's SHA-256 when closing a review. Warn in task
+  context and bootstrap when the selected version differs from the last review.
+- Upgrade to SQLite schema v11. Stop and update all processes sharing the
+  database before upgrading. Manual reviews are local to the database.
+
 ## 0.6.1 — 2026-11-30
 
 - Use static, parameterized SQL for work coordination queries.

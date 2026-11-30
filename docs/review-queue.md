@@ -1,5 +1,54 @@
 # Stale knowledge review queue
 
+## Manual document reviews
+
+Flag any indexed Markdown document in a writable project source, including notes
+without a structured `memory` block. Use its source ID and source-relative path.
+
+```sh
+agent-memory review mark --project demo --source-id 1 --path decisions/architecture.md \
+  --reason 'Check the IPC section against the implementation'
+agent-memory review list --project demo
+agent-memory review resolve --project demo --review-id 1 --outcome updated \
+  --expected-hash "$reviewed_sha256" --result 'Documented the implemented Unix socket'
+agent-memory review list --project demo --include-resolved
+```
+
+MCP offers `memory_review_mark`, `memory_review_list`, and
+`memory_review_resolve` with the corresponding snake_case parameters. Marking and
+resolving require `--allow-write` and write access to the original source. Lists
+require read access. Reasons and results accept 1–2048 UTF-8 bytes after trimming.
+Each document can have one open review per project.
+
+Choose `updated` after changing the original document, `confirmed` after verifying
+the existing document, or `replaced` with a readable, different replacement.
+Pass the replacement as `replacement: {"source_id":1,"path":"new.md"}` in MCP or
+as `--replacement-source-id 1 --replacement-path new.md` in CLI. The record
+captures the marked and resolved content hashes and preserves the review result.
+Markdown edits use the existing write workflow.
+
+Supply the full-document SHA-256 of the version you actually checked as
+`expected_hash` in MCP or `--expected-hash` in CLI. For `replaced`, use the hash
+of the replacement. If the content changed, reread it and decide whether to
+close the review against the new version. Retrying an identical successful
+request returns the recorded result for that version.
+
+Bootstrap and task context show warnings for selected notes with open manual
+reviews or changed or missing local Git evidence. Closing a manual review removes
+its warning. Git warnings reflect current evidence and can persist after closing
+a manual review. The existing byte limits still apply to both responses.
+
+If a previously reviewed document changes, selected context entries show
+`changed_after_review` with the review ID, outcome and resolution time. For
+`replaced` this applies to the replacement document. The warning is advisory
+and can be followed up with a new manual review.
+
+Manual reviews use SQLite schema v11. They persist across sessions using the same
+database and stay local to that database. Markdown sync and a portable restore
+do not transfer them. Manual flags identify documents by source and path.
+
+## Git evidence reviews
+
 The review queue collects active Memory records whose local Git Evidence has
 changed or disappeared. It is derived on demand from readable Markdown and
 current working-tree bytes. It does not declare a claim false, change knowledge

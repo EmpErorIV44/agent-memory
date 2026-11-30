@@ -20,16 +20,18 @@ mod recall;
 mod registry;
 pub use recall::{RecallPlan, RecallRecord};
 mod rename;
+mod reviews;
 mod revisions;
 mod search_metadata;
 mod semantic;
 pub use memories::{MemoryRecord, MemorySummary, MemorySummaryMetadata};
 pub use memory_core::{Revision, RevisionDocument};
 pub use rename::{RenameEdit, RenameOperation, RenamePlan, RenameResult};
+pub use reviews::{ReviewDocument, ReviewDrift, ReviewMark, ReviewOutcome, ReviewResolution};
 pub use search_metadata::{SearchMode, SearchOptions};
 pub use semantic::{reciprocal_rank_fusion, HybridHit, SemanticCandidate, SemanticHit};
 
-pub const SCHEMA_VERSION: i64 = 10;
+pub const SCHEMA_VERSION: i64 = 11;
 
 pub struct Store {
     connection: Connection,
@@ -160,6 +162,10 @@ impl Store {
                 (
                     10,
                     include_str!("../../../migrations/010_index_metadata_warnings.sql"),
+                ),
+                (
+                    11,
+                    include_str!("../../../migrations/011_manual_reviews.sql"),
                 ),
             ] {
                 if current < target {

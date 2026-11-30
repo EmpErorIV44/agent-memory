@@ -18,6 +18,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use memory_sqlite::Store;
+use review::ReviewDisposition;
 
 #[derive(Parser)]
 #[command(version, about = "Search local Markdown by project")]
@@ -30,6 +31,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Flag Markdown for review and record review outcomes.
+    Review {
+        #[command(subcommand)]
+        command: ReviewCommand,
+    },
     /// Coordinate temporary work across sessions sharing this database.
     Work {
         #[command(subcommand)]
@@ -88,6 +94,9 @@ enum Command {
         /// Contact Git remotes; cached freshness is used by default. Never pulls.
         #[arg(long)]
         fetch: bool,
+        /// Owner-configured local Git evidence mapping, PROJECT:ALIAS=PATH.
+        #[arg(long)]
+        evidence_repository: Vec<String>,
         task: Option<String>,
     },
     /// Assemble task context within a conservative token budget (JSON).
@@ -99,6 +108,9 @@ enum Command {
         /// Return the unchanged context and diagnostics outside its byte budget.
         #[arg(long)]
         explain: bool,
+        /// Owner-configured local Git evidence mapping, PROJECT:ALIAS=PATH.
+        #[arg(long)]
+        evidence_repository: Vec<String>,
         task: String,
     },
     /// Diagnose explicit contradictions, supersession conflicts and relation cycles.
@@ -328,6 +340,46 @@ enum Command {
         #[arg(long, conflicts_with = "paths_only")]
         explain: bool,
         query: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum ReviewCommand {
+    /// Flag a Markdown document for review.
+    Mark {
+        #[arg(long)]
+        project: String,
+        #[arg(long)]
+        source_id: i64,
+        #[arg(long)]
+        path: String,
+        #[arg(long)]
+        reason: String,
+    },
+    /// List open reviews, optionally including recorded outcomes.
+    List {
+        #[arg(long)]
+        project: String,
+        #[arg(long)]
+        include_resolved: bool,
+    },
+    /// Close a review with the result of checking the document.
+    Resolve {
+        #[arg(long)]
+        project: String,
+        #[arg(long)]
+        review_id: i64,
+        #[arg(long, value_enum)]
+        outcome: ReviewDisposition,
+        #[arg(long)]
+        result: String,
+        /// SHA-256 of the document reviewed, or of the replacement for replaced.
+        #[arg(long)]
+        expected_hash: String,
+        #[arg(long, requires = "replacement_path")]
+        replacement_source_id: Option<i64>,
+        #[arg(long, requires = "replacement_source_id")]
+        replacement_path: Option<String>,
     },
 }
 
@@ -737,11 +789,17 @@ async fn main() -> Result<()> {
             max_bytes,
             fetch,
             preference_limit,
+            evidence_repository,
         } => {
+            let repositories = git_evidence::Repositories::new(
+                evidence_repository,
+                &std::collections::HashSet::from([project.clone()]),
+            )?;
             println!(
                 "{}",
                 serde_json::to_string(&bootstrap::run(
                     &mut store,
+                    &repositories,
                     &project,
                     task.as_deref(),
                     max_bytes,
@@ -755,15 +813,23 @@ async fn main() -> Result<()> {
             task,
             max_tokens,
             explain,
+            evidence_repository,
         } => {
+            let repositories = git_evidence::Repositories::new(
+                evidence_repository,
+                &std::collections::HashSet::from([project.clone()]),
+            )?;
             store.index(&project)?;
             println!(
                 "{}",
-                serde_json::to_string(&if explain {
-                    store.task_context_explained(&project, &task, max_tokens)?
-                } else {
-                    store.task_context(&project, &task, max_tokens)?
-                })?
+                serde_json::to_string(&review::context(
+                    &store,
+                    &repositories,
+                    &project,
+                    &task,
+                    max_tokens,
+                    explain
+                )?)?
             );
         }
         Command::Contradictions { project } => {
@@ -775,6 +841,48 @@ async fn main() -> Result<()> {
         }
         Command::Backup { .. } | Command::Restore { .. } => unreachable!(),
         Command::Daemon { .. } => unreachable!(),
+        Command::Review { command } => {
+            let response = match command {
+                ReviewCommand::Mark {
+                    project,
+                    source_id,
+                    path,
+                    reason,
+                } => {
+                    store.index(&project)?;
+                    serde_json::to_value(store.review_mark(&project, source_id, &path, &reason)?)?
+                }
+                ReviewCommand::List {
+                    project,
+                    include_resolved,
+                } => {
+                    serde_json::json!({ "entries": store.review_marks(&project, include_resolved)? })
+                }
+                ReviewCommand::Resolve {
+                    project,
+                    review_id,
+                    outcome,
+                    result,
+                    expected_hash,
+                    replacement_source_id,
+                    replacement_path,
+                } => {
+                    store.index(&project)?;
+                    let replacement = replacement_source_id
+                        .zip(replacement_path)
+                        .map(|(source_id, path)| memory_sqlite::ReviewDocument { source_id, path });
+                    serde_json::to_value(store.review_resolve(
+                        &project,
+                        review_id,
+                        outcome.into(),
+                        &result,
+                        replacement,
+                        &expected_hash,
+                    )?)?
+                }
+            };
+            println!("{}", serde_json::to_string_pretty(&response)?);
+        }
         Command::ReviewQueue {
             project,
             include_unknown,

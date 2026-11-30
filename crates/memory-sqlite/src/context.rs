@@ -5,6 +5,9 @@ use memory_core::{MemoryKind, MemoryStatus, RelationKind};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 
+type ReviewLookup<'a> =
+    dyn FnMut(&Store, i64, &str, &str, Option<&MemoryRecord>) -> Result<Vec<Value>> + 'a;
+
 fn active(record: &MemoryRecord) -> bool {
     !matches!(
         record.memory.status,
@@ -183,7 +186,7 @@ impl Store {
         max_tokens: usize,
         excluded: &HashSet<(i64, String)>,
     ) -> Result<Value> {
-        self.task_context_impl(project, task, max_tokens, excluded, false)
+        self.task_context_impl(project, task, max_tokens, excluded, false, None)
     }
 
     /// The unchanged budgeted context plus diagnostics outside its byte budget.
@@ -193,7 +196,26 @@ impl Store {
         task: &str,
         max_tokens: usize,
     ) -> Result<Value> {
-        self.task_context_impl(project, task, max_tokens, &HashSet::new(), true)
+        self.task_context_impl(project, task, max_tokens, &HashSet::new(), true, None)
+    }
+
+    /// Add document-scoped review warnings before serializing the budgeted context.
+    pub fn task_context_with_review(
+        &self,
+        project: &str,
+        task: &str,
+        max_tokens: usize,
+        explain: bool,
+        review: &mut ReviewLookup<'_>,
+    ) -> Result<Value> {
+        self.task_context_impl(
+            project,
+            task,
+            max_tokens,
+            &HashSet::new(),
+            explain,
+            Some(review),
+        )
     }
 
     fn task_context_impl(
@@ -203,6 +225,7 @@ impl Store {
         max_tokens: usize,
         excluded: &HashSet<(i64, String)>,
         explain: bool,
+        mut review: Option<&mut ReviewLookup<'_>>,
     ) -> Result<Value> {
         ensure!(
             (512..=32768).contains(&max_tokens),
@@ -377,7 +400,13 @@ impl Store {
                 .iter()
                 .find(|r| r.source_id == source_id && r.path == path);
             let end = prefix_boundary(&content, 160);
-            let entry = json!({"source_id":source_id,"path":path,"content_hash":hash,"reason":reason,"memory":record.map(|r| &r.memory),"excerpt":&content[..end],"excerpt_truncated":end < content.len(),"lines":lines});
+            let mut entry = json!({"source_id":source_id,"path":path,"content_hash":hash,"reason":reason,"memory":record.map(|r| &r.memory),"excerpt":&content[..end],"excerpt_truncated":end < content.len(),"lines":lines});
+            if let Some(lookup) = review.as_deref_mut() {
+                let warnings = lookup(self, source_id, &path, &hash, record)?;
+                if !warnings.is_empty() {
+                    entry["review_warnings"] = json!(warnings);
+                }
+            }
             if explain {
                 candidate_diagnostics.push(json!({
                     "source_id":source_id,"path":path,"reason":reason,

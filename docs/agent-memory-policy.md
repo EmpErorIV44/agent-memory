@@ -138,8 +138,15 @@ local memory usable but its remote freshness unknown. No automatic push is impli
 
 Use memory_review_queue when available to collect active records with changed or
 missing local Git evidence. include_unknown=true also returns uncheckable Git
-references. The queue does not establish truth or change knowledge status. Read
-current full notes and inspect evidence before making authorized guarded updates.
+references. Read current full notes and inspect evidence before making
+authorized guarded updates.
+
+When context or bootstrap entries include review warnings, check the current
+document and its evidence before relying on the affected claim. Use
+memory_review_list to inspect manually flagged documents. When authorized,
+flag stale or uncertain notes with memory_review_mark and close a manual
+review with memory_review_resolve after checking the document. A review flag
+or changed evidence is a reason to investigate.
 
 After a partial memory_rename, inspect its operation_id and observed file state.
 Use memory_rename_operations to discover journals without refreshing the index;

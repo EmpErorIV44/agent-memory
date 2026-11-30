@@ -138,8 +138,8 @@ process arguments.
 
 ## Upgrade
 
-This feature adds schema v9. Stop and update **all** MCP, daemon and other
-database processes before opening the shared database with the new version.
+Coordination shipped in 0.6.0 with schema v10. Stop and update **all** MCP, daemon
+and other database processes before opening a shared database with a newer schema.
 Older binaries cannot open the upgraded schema. Restart clients and check
 `memory_runtime_info` on each connection; merely replacing an installed binary
 does not update a running process.

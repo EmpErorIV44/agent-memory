@@ -77,6 +77,7 @@ async fn scenario() -> Result<()> {
             "memory_list",
             "memory_rename",
             "memory_rename_operations",
+            "memory_review_list",
             "memory_review_queue",
             "memory_revision_get",
             "memory_runtime_info",

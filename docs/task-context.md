@@ -68,7 +68,15 @@ source records; it does not measure all potentially relevant project knowledge.
 A small budget can return no entries. No truncation is silently treated as a full
 reading of project constraints.
 
-Warnings always state that evidence is unverified and remote freshness unchecked.
+Selected entries can include `review_warnings` for open manual reviews, edits
+since the last review, and changed or missing owner-configured local Git evidence. Each warning counts
+toward the context budget. Manual warnings identify the review and give its
+reason. Git warnings give one affected reference per detected status. Detail
+strings over 256 UTF-8 bytes are shortened and set `detail_truncated: true`.
+Use [stale knowledge reviews](review-queue.md) for full review details and
+evidence checks. CLI callers can provide an owner mapping with
+`--evidence-repository PROJECT:ALIAS=PATH`.
+
 `diagnostic_issue_count` counts project-wide explicit-relation issues, including
 historical cycles; call `memory_contradictions` for their details. A zero count
 means no supported structural issue was found, not that all claims are consistent.

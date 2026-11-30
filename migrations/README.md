@@ -8,7 +8,7 @@ document IDs, Memory IDs and summaries. `004_document_links.sql` adds the
 outgoing-link projection and an index for backlinks. After migration, the next
 `index` populates links from Markdown, including unchanged documents. Targets
 resolve within one physical source; backlinks are computed when read.
-The current `PRAGMA user_version` is 7; see the v5, v6, and v7 sections below.
+The current `PRAGMA user_version` is 11.
 
 At startup, the application reads the version, obtains `BEGIN IMMEDIATE` for an
 upgrade and checks the version again under the lock: concurrent clients cannot
@@ -207,3 +207,12 @@ the requirement to update and restart old database processes before migration.
 `010_index_metadata_warnings.sql` stores diagnostics alongside documents in the
 rebuildable index. Required status from a previously indexed note is retained
 while its classification is damaged. Repair or deletion clears those diagnostics.
+
+## Manual note reviews (v11)
+
+`011_manual_reviews.sql` records manual review marks and resolutions scoped to a
+project, source and relative path. A mark captures the indexed content hash and
+survives editing the note. A partial unique index permits one open mark for a
+path. These records are local SQLite workflow state. An in-place index rebuild
+retains them for existing projects and sources. A fresh index or portable
+restore starts without manual reviews.

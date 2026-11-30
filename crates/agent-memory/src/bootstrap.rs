@@ -1,4 +1,5 @@
 //! Session orchestration. Never pulls, writes Markdown, or treats notes as authority.
+use crate::git_evidence::Repositories;
 use anyhow::{ensure, Result};
 use memory_core::{MemoryKind, MemoryStatus};
 use memory_sqlite::Store;
@@ -23,6 +24,7 @@ fn prefix(text: &str, bytes: usize) -> &str {
 /// The byte budget covers the complete compact JSON payload, excluding transport.
 pub fn run(
     store: &mut Store,
+    repositories: &Repositories,
     project: &str,
     task: Option<&str>,
     max_bytes: usize,
@@ -165,8 +167,18 @@ pub fn run(
         let previous = report["baseline"][index].clone();
         report["baseline"][index]["status"] = json!("ok");
         report["baseline"][index]["document"] = serde_json::to_value(document)?;
+        attach_review(
+            store,
+            repositories,
+            project,
+            &mut report["baseline"][index],
+            Some(&record.memory.id),
+        )?;
         if size(&report)? > max_bytes {
-            report["baseline"][index] = previous;
+            trim_review_details(&mut report["baseline"][index]);
+            if size(&report)? > max_bytes {
+                report["baseline"][index] = previous;
+            }
         }
     }
     report["baseline_complete"] = json!(
@@ -197,8 +209,18 @@ pub fn run(
         let old = report["preferences"]["entries"][index].clone();
         report["preferences"]["entries"][index]["status"] = json!("ok");
         report["preferences"]["entries"][index]["document"] = serde_json::to_value(document)?;
+        attach_review(
+            store,
+            repositories,
+            project,
+            &mut report["preferences"]["entries"][index],
+            Some(&record.memory.id),
+        )?;
         if size(&report)? > max_bytes {
-            report["preferences"]["entries"][index] = old;
+            trim_review_details(&mut report["preferences"]["entries"][index]);
+            if size(&report)? > max_bytes {
+                report["preferences"]["entries"][index] = old;
+            }
         }
     }
     report["preferences"]["complete"] = json!(report["preferences"]["entries"]
@@ -268,6 +290,13 @@ pub fn run(
         let text = entry["excerpt"].as_str().unwrap_or("");
         short["excerpt"] = json!(prefix(text, 160));
         short["excerpt_truncated"] = json!(text.len() > 160 || entry["excerpt_truncated"] == true);
+        attach_review(
+            store,
+            repositories,
+            project,
+            &mut short,
+            entry["memory"]["id"].as_str(),
+        )?;
         let previous_omitted = report["context"]["omitted_entries"].clone();
         report["context"]["omitted_entries"]
             .as_array_mut()
@@ -334,4 +363,42 @@ pub fn run(
         "bootstrap response exceeds max_bytes"
     );
     Ok(report)
+}
+
+fn attach_review(
+    store: &Store,
+    repositories: &Repositories,
+    project: &str,
+    entry: &mut Value,
+    memory_id: Option<&str>,
+) -> Result<()> {
+    let warnings = crate::review::warnings_for_document(
+        store,
+        repositories,
+        project,
+        entry["source_id"].as_i64().expect("source id"),
+        entry["path"].as_str().expect("source-relative path"),
+        entry["content_hash"].as_str().expect("content hash"),
+        memory_id,
+    )?;
+    if !warnings.is_empty() {
+        entry["review_warnings"] = json!(warnings);
+    }
+    Ok(())
+}
+
+fn trim_review_details(entry: &mut Value) {
+    if let Some(warnings) = entry
+        .get_mut("review_warnings")
+        .and_then(Value::as_array_mut)
+    {
+        for warning in warnings {
+            let fields = warning.as_object_mut().expect("review warning");
+            let removed_reason = fields.remove("reason").is_some();
+            let removed_reference = fields.remove("reference").is_some();
+            if removed_reason || removed_reference {
+                fields.insert("detail_truncated".to_owned(), json!(true));
+            }
+        }
+    }
 }

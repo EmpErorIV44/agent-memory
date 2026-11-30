@@ -5,6 +5,92 @@ use memory_core::{EvidenceKind, MemoryStatus};
 use memory_sqlite::Store;
 use serde_json::{json, Value};
 
+const WARNING_DETAIL_BYTES: usize = 256;
+
+fn warning_detail(text: &str) -> (&str, bool) {
+    let mut end = text.len().min(WARNING_DETAIL_BYTES);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    (&text[..end], end < text.len())
+}
+
+/// Resolve advisory warnings for a readable document already selected for recall.
+/// A closed manual review has no effect on independently derived Git warnings.
+pub fn warnings_for_document(
+    store: &Store,
+    repositories: &Repositories,
+    project: &str,
+    source_id: i64,
+    path: &str,
+    content_hash: &str,
+    memory_id: Option<&str>,
+) -> Result<Vec<Value>> {
+    let mut warnings = Vec::new();
+    if let Some(mark) = store.open_review_mark(project, source_id, path)? {
+        let (reason, truncated) = warning_detail(&mark.reason);
+        warnings.push(json!({
+            "kind": "manual", "review_id": mark.review_id,
+            "reason": reason, "detail_truncated": truncated
+        }));
+    }
+    if let Some(drift) = store.review_drift(project, source_id, path, content_hash)? {
+        warnings.push(json!({
+            "kind": "changed_after_review",
+            "review_id": drift.review_id,
+            "outcome": drift.outcome,
+            "resolved_at": drift.resolved_at,
+        }));
+    }
+    if let Some(memory_id) = memory_id {
+        let verification = repositories.verify(store, project, memory_id)?;
+        let evidence = verification["evidence"]
+            .as_array()
+            .context("evidence verification did not return an evidence array")?;
+        for status in ["changed", "missing"] {
+            if let Some(reference) = evidence
+                .iter()
+                .find(|item| item["status"] == status)
+                .and_then(|item| item["reference"].as_str())
+            {
+                let (reference, truncated) = warning_detail(reference);
+                warnings.push(json!({
+                    "kind": "git_evidence", "status": status,
+                    "reference": reference, "detail_truncated": truncated
+                }));
+            }
+        }
+    }
+    Ok(warnings)
+}
+
+pub fn context(
+    store: &Store,
+    repositories: &Repositories,
+    project: &str,
+    task: &str,
+    max_tokens: usize,
+    explain: bool,
+) -> Result<Value> {
+    store.task_context_with_review(
+        project,
+        task,
+        max_tokens,
+        explain,
+        &mut |store, source_id, path, content_hash, record| {
+            warnings_for_document(
+                store,
+                repositories,
+                project,
+                source_id,
+                path,
+                content_hash,
+                record.map(|record| record.memory.id.as_str()),
+            )
+        },
+    )
+}
+
 /// The caller refreshes the project index before invoking this function.
 /// No results are persisted, and neither evidence nor knowledge status is edited.
 pub fn queue(
@@ -78,6 +164,26 @@ pub fn queue(
         "include_unknown":include_unknown,
         "entries":entries
     }))
+}
+
+use rmcp::schemars;
+
+#[derive(Clone, Copy, Debug, clap::ValueEnum, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ReviewDisposition {
+    Updated,
+    Confirmed,
+    Replaced,
+}
+
+impl From<ReviewDisposition> for memory_sqlite::ReviewOutcome {
+    fn from(value: ReviewDisposition) -> Self {
+        match value {
+            ReviewDisposition::Updated => Self::Updated,
+            ReviewDisposition::Confirmed => Self::Confirmed,
+            ReviewDisposition::Replaced => Self::Replaced,
+        }
+    }
 }
 
 #[cfg(test)]
