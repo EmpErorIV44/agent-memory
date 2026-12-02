@@ -24,6 +24,7 @@ mod reviews;
 mod revisions;
 mod search_metadata;
 mod semantic;
+pub use context::{ContextOptions, MAX_CONTEXT_RELATION_DEPTH};
 pub use memories::{MemoryRecord, MemorySummary, MemorySummaryMetadata};
 pub use memory_core::{Revision, RevisionDocument};
 pub use rename::{RenameEdit, RenameOperation, RenamePlan, RenameResult};
@@ -35,6 +36,12 @@ pub const SCHEMA_VERSION: i64 = 11;
 
 pub struct Store {
     connection: Connection,
+}
+
+enum WriteContent<'a> {
+    Exact(&'a str),
+    Stamped(&'a str),
+    Knowledge(&'a memory_core::KnowledgeEdit),
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -253,7 +260,13 @@ impl Store {
         content: &str,
         expected_hash: Option<&str>,
     ) -> Result<WriteResult> {
-        self.write_inner(project, source_id, path, content, expected_hash, None)
+        self.write_inner(
+            project,
+            source_id,
+            path,
+            WriteContent::Exact(content),
+            expected_hash,
+        )
     }
 
     /// Explicitly maintain authored dates while retaining normal permission and hash guards.
@@ -265,14 +278,30 @@ impl Store {
         content: &str,
         expected_hash: Option<&str>,
     ) -> Result<WriteResult> {
-        let today = memory_core::current_date_utc()?;
         self.write_inner(
             project,
             source_id,
             path,
-            content,
+            WriteContent::Stamped(content),
             expected_hash,
-            Some(&today),
+        )
+    }
+
+    /// Create a structured note or merge a guarded edit into its current Markdown.
+    pub fn write_knowledge(
+        &mut self,
+        project: &str,
+        source_id: i64,
+        path: &str,
+        edit: &memory_core::KnowledgeEdit,
+        expected_hash: Option<&str>,
+    ) -> Result<WriteResult> {
+        self.write_inner(
+            project,
+            source_id,
+            path,
+            WriteContent::Knowledge(edit),
+            expected_hash,
         )
     }
 
@@ -281,9 +310,8 @@ impl Store {
         project: &str,
         source_id: i64,
         path: &str,
-        content: &str,
+        content: WriteContent<'_>,
         expected_hash: Option<&str>,
-        stamp_today: Option<&str>,
     ) -> Result<WriteResult> {
         let project_id = self.project_id(project)?;
         // Serialize with permission changes and SQLite writers until file publication completes.
@@ -291,8 +319,11 @@ impl Store {
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let root: String = tx.query_row("SELECT s.root_path FROM sources s JOIN project_sources ps ON ps.source_id = s.id WHERE s.id = ?1 AND ps.project_id = ?2 AND ps.can_read = 1 AND ps.can_write = 1", params![source_id, project_id], |row| row.get(0)).optional()?.context("source not found or write access denied")?;
+        let preflight_ids = matches!(content, WriteContent::Knowledge(_));
         let prepared;
-        let content = if let Some(today) = stamp_today {
+        let content = if let WriteContent::Exact(content) = content {
+            content
+        } else {
             let existing = if let Some(hash) = expected_hash {
                 let current = memory_core::read_markdown(Path::new(&root), path)?;
                 anyhow::ensure!(
@@ -303,12 +334,24 @@ impl Store {
             } else {
                 None
             };
-            prepared = memory_core::prepare_note_metadata(content, existing.as_deref(), today)?;
+            let today = memory_core::current_date_utc()?;
+            prepared = match content {
+                WriteContent::Stamped(content) => {
+                    memory_core::prepare_note_metadata(content, existing.as_deref(), &today)?
+                }
+                WriteContent::Knowledge(edit) => {
+                    memory_core::prepare_knowledge_edit(project, edit, existing.as_deref(), &today)?
+                }
+                WriteContent::Exact(_) => unreachable!(),
+            };
             prepared.as_str()
-        } else {
-            content
         };
         let metadata = memory_core::parse_metadata(content)?;
+        if preflight_ids {
+            // Refresh candidates after authorization and inside the same writer
+            // transaction used for uniqueness checks and file publication.
+            Self::index_visible_sources(&tx, project_id)?;
+        }
         if let Some(memory) = &metadata.memory {
             anyhow::ensure!(
                 memory.project == project,
@@ -362,6 +405,15 @@ impl Store {
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let stats = Self::index_visible_sources(&tx, project_id)?;
+        tx.commit()?;
+        Ok(stats)
+    }
+
+    fn index_visible_sources(
+        tx: &rusqlite::Transaction<'_>,
+        project_id: i64,
+    ) -> Result<IndexStats> {
         let sources = {
             let mut statement = tx.prepare("SELECT s.id, s.root_path FROM sources s JOIN project_sources ps ON ps.source_id = s.id WHERE ps.project_id = ?1 AND ps.can_read = 1 ORDER BY s.id")?;
             let rows = statement.query_map([project_id], |r| {
@@ -369,9 +421,7 @@ impl Store {
             })?;
             rows.collect::<rusqlite::Result<Vec<_>>>()?
         };
-        let stats = index::index_sources(&tx, &sources, Some(project_id))?;
-        tx.commit()?;
-        Ok(stats)
+        index::index_sources(tx, &sources, Some(project_id))
     }
 
     pub fn search(&self, project: &str, query: &str) -> Result<Vec<SearchHit>> {

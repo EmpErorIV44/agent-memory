@@ -1,0 +1,40 @@
+[
+  {
+    "id": "en-to-ru-monthly-backup",
+    "mode": "search",
+    "query": "How long should we retain the first backup snapshot from each month",
+    "relevant": ["retention-window.md", "storage-incident.md"],
+    "relevance_grades": {"retention-window.md": 3, "storage-incident.md": 1},
+    "forbidden": [],
+    "category": "en-to-ru",
+    "rationale": "The retention rule gives the duration; the incident note explains the audit use."
+  },
+  {
+    "id": "en-to-ru-invoice-rounding",
+    "mode": "search",
+    "query": "When should invoice amounts be rounded to two decimal places",
+    "relevant": ["invoice-rounding.md"],
+    "forbidden": [],
+    "category": "en-to-ru",
+    "rationale": "The rounding policy names the exact point at which rounding occurs."
+  },
+  {
+    "id": "ru-exact-source-path",
+    "mode": "search",
+    "query": "src/backups/retention_gate.rs",
+    "literal": true,
+    "relevant": ["retention-window.md"],
+    "forbidden": [],
+    "category": "exact-file",
+    "rationale": "Only the retention policy identifies this implementation file."
+  },
+  {
+    "id": "ru-exact-symbol",
+    "mode": "search",
+    "query": "SnapshotRetentionGate",
+    "relevant": ["retention-window.md"],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "Only the policy note names the retention gate."
+  }
+]

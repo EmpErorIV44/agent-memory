@@ -24,6 +24,9 @@ needs directory-synchronization fixes and passing functional write/history
 tests on Windows before an `.exe` can be published.
 SQLite is bundled into the binary. Git needs to be installed at runtime only
 for Git features; ordinary memory reads and writes do not require Git.
+Starting with 0.8.0, the archives include optional semantic search support.
+The embedding model and CPU runtime are installed separately on demand.
+See [semantic search setup](semantic-search.md).
 
 Archives are named `agent-memory-VERSION-TARGET.tar.gz`, where `TARGET` is
 `x86_64-unknown-linux-gnu` or `aarch64-apple-darwin`. Each contains the binary,

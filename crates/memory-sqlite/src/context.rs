@@ -1,5 +1,5 @@
 //! Read-only task context and explicit relation diagnostics. No model or network calls.
-use crate::{MemoryRecord, SearchOptions, Store};
+use crate::{MemoryRecord, SearchHit, SearchOptions, Store};
 use anyhow::{ensure, Context, Result};
 use memory_core::{MemoryKind, MemoryStatus, RelationKind};
 use serde_json::{json, Value};
@@ -7,6 +7,46 @@ use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 
 type ReviewLookup<'a> =
     dyn FnMut(&Store, i64, &str, &str, Option<&MemoryRecord>) -> Result<Vec<Value>> + 'a;
+
+pub const MAX_CONTEXT_RELATION_DEPTH: usize = 3;
+const EXPANDED_RELATION_LIMIT: usize = 50;
+
+pub struct ContextOptions {
+    pub max_tokens: usize,
+    pub explain: bool,
+    pub relation_depth: usize,
+    /// Already aligned and ranked by the authorized application's hybrid search.
+    pub hybrid_hits: Option<Vec<SearchHit>>,
+}
+
+impl Default for ContextOptions {
+    fn default() -> Self {
+        Self {
+            max_tokens: 4000,
+            explain: false,
+            relation_depth: 1,
+            hybrid_hits: None,
+        }
+    }
+}
+
+impl ContextOptions {
+    pub fn validate(&self, task: &str) -> Result<()> {
+        ensure!(
+            (512..=32768).contains(&self.max_tokens),
+            "max_tokens must be between 512 and 32768"
+        );
+        ensure!(
+            !task.trim().is_empty() && task.len() <= 8192,
+            "task must contain 1..8192 UTF-8 bytes"
+        );
+        ensure!(
+            self.relation_depth <= MAX_CONTEXT_RELATION_DEPTH,
+            "relation_depth must be between 0 and {MAX_CONTEXT_RELATION_DEPTH}"
+        );
+        Ok(())
+    }
+}
 
 fn active(record: &MemoryRecord) -> bool {
     !matches!(
@@ -186,7 +226,16 @@ impl Store {
         max_tokens: usize,
         excluded: &HashSet<(i64, String)>,
     ) -> Result<Value> {
-        self.task_context_impl(project, task, max_tokens, excluded, false, None)
+        self.task_context_impl(
+            project,
+            task,
+            excluded,
+            ContextOptions {
+                max_tokens,
+                ..ContextOptions::default()
+            },
+            None,
+        )
     }
 
     /// The unchanged budgeted context plus diagnostics outside its byte budget.
@@ -196,7 +245,17 @@ impl Store {
         task: &str,
         max_tokens: usize,
     ) -> Result<Value> {
-        self.task_context_impl(project, task, max_tokens, &HashSet::new(), true, None)
+        self.task_context_impl(
+            project,
+            task,
+            &HashSet::new(),
+            ContextOptions {
+                max_tokens,
+                explain: true,
+                ..ContextOptions::default()
+            },
+            None,
+        )
     }
 
     /// Add document-scoped review warnings before serializing the budgeted context.
@@ -208,33 +267,45 @@ impl Store {
         explain: bool,
         review: &mut ReviewLookup<'_>,
     ) -> Result<Value> {
-        self.task_context_impl(
+        self.task_context_with_options(
             project,
             task,
-            max_tokens,
-            &HashSet::new(),
-            explain,
-            Some(review),
+            ContextOptions {
+                max_tokens,
+                explain,
+                ..ContextOptions::default()
+            },
+            review,
         )
+    }
+
+    /// Assemble a byte-budgeted context with optional ranked seeds and relation expansion.
+    pub fn task_context_with_options(
+        &self,
+        project: &str,
+        task: &str,
+        options: ContextOptions,
+        review: &mut ReviewLookup<'_>,
+    ) -> Result<Value> {
+        self.task_context_impl(project, task, &HashSet::new(), options, Some(review))
     }
 
     fn task_context_impl(
         &self,
         project: &str,
         task: &str,
-        max_tokens: usize,
         excluded: &HashSet<(i64, String)>,
-        explain: bool,
+        options: ContextOptions,
         mut review: Option<&mut ReviewLookup<'_>>,
     ) -> Result<Value> {
-        ensure!(
-            (512..=32768).contains(&max_tokens),
-            "max_tokens must be between 512 and 32768"
-        );
-        ensure!(
-            !task.trim().is_empty() && task.len() <= 8192,
-            "task must contain 1..8192 UTF-8 bytes"
-        );
+        options.validate(task)?;
+        let ContextOptions {
+            max_tokens,
+            explain,
+            relation_depth,
+            hybrid_hits,
+        } = options;
+        let hybrid = hybrid_hits.is_some();
         let records = self.list_memories(project)?;
         let by_doc: BTreeMap<_, _> = records.iter().map(|r| (r.document_id, r)).collect();
         // Terms are individually quoted: user text never becomes an FTS expression.
@@ -245,7 +316,9 @@ impl Store {
             .map(|s| format!("\"{}\"", s.replace('"', "\"\"")))
             .collect();
         let query = terms.into_iter().collect::<Vec<_>>().join(" OR ");
-        let mut hits = if query.is_empty() {
+        let mut hits = if let Some(hits) = hybrid_hits {
+            hits
+        } else if query.is_empty() {
             Vec::new()
         } else {
             self.search_filtered(project, &query, &SearchOptions::default())?
@@ -253,10 +326,12 @@ impl Store {
         // Context tasks are prose, so prefer broad task coverage before the
         // search API's exact/stem ranking. Keep its stable order for ties.
         let normalized_terms = context_terms(&query);
-        hits.sort_by_cached_key(|hit| {
-            let words = context_terms(&format!("{} {}", hit.heading, hit.body));
-            std::cmp::Reverse(normalized_terms.intersection(&words).count())
-        });
+        if !hybrid {
+            hits.sort_by_cached_key(|hit| {
+                let words = context_terms(&format!("{} {}", hit.heading, hit.body));
+                std::cmp::Reverse(normalized_terms.intersection(&words).count())
+            });
+        }
         let mut candidates = Vec::new();
         let mut seen = HashSet::new();
         for record in records.iter().filter(|r| {
@@ -271,17 +346,23 @@ impl Store {
                     record.content_hash.clone(),
                     "accepted_constraint",
                     None,
+                    None,
                 ));
             }
         }
         let hit_diagnostics: BTreeMap<_, _> = if explain {
-            hits.iter().rev().map(|hit| {
+            hits.iter().enumerate().rev().map(|(rank, hit)| {
                 let words = context_terms(&format!("{} {}", hit.heading, hit.body));
-                ((hit.source_id, hit.path.clone()), json!({
+                let mut diagnostic = json!({
                     "matched_normalized_task_terms": normalized_terms.intersection(&words).collect::<Vec<_>>(),
                     "chunk_id": hit.chunk_id, "lines": [hit.start_line, hit.end_line],
                     "match_scope": "selected_chunk_heading_and_body"
-                }))
+                });
+                if hybrid {
+                    diagnostic["hybrid_rank"] = json!(rank + 1);
+                    diagnostic["retrieval"] = json!(hit.explanation);
+                }
+                ((hit.source_id, hit.path.clone()), diagnostic)
             }).collect()
         } else {
             BTreeMap::new()
@@ -300,49 +381,73 @@ impl Store {
                     hit.content_hash,
                     "task_match",
                     Some((hit.start_line, hit.end_line)),
+                    None,
                 ));
             }
         }
-        // One hop in either direction; include only active project-owned records.
-        let selected = seen.clone();
+        // Breadth-first expansion in either direction, through readable active
+        // records only. A document joins the earliest reachable depth once.
+        let mut frontier = seen.clone();
         let by_id: BTreeMap<_, _> = records.iter().map(|r| (r.memory.id.as_str(), r)).collect();
-        let mut related_ids = BTreeSet::new();
         let mut relation_witnesses: BTreeMap<i64, Vec<Value>> = BTreeMap::new();
-        for record in records.iter().filter(|r| active(r)) {
-            for edge in &record.memory.relations {
-                if let Some(target) = by_id.get(edge.target.as_str()).filter(|r| active(r)) {
-                    if selected.contains(&record.document_id) {
-                        related_ids.insert(target.document_id);
-                        if explain {
-                            relation_witnesses.entry(target.document_id).or_default().push(json!({"from": record.memory.id, "to": target.memory.id, "kind": edge.kind}));
-                        }
-                    }
-                    if selected.contains(&target.document_id) {
-                        related_ids.insert(record.document_id);
-                        if explain {
-                            relation_witnesses.entry(record.document_id).or_default().push(json!({"from": record.memory.id, "to": target.memory.id, "kind": edge.kind}));
+        let mut related_count = 0;
+        let mut relation_truncated = false;
+        for depth in 1..=relation_depth {
+            if frontier.is_empty() {
+                break;
+            }
+            let mut related_ids = BTreeSet::new();
+            for record in records.iter().filter(|r| active(r)) {
+                for edge in &record.memory.relations {
+                    if let Some(target) = by_id.get(edge.target.as_str()).filter(|r| active(r)) {
+                        for (from, to) in [(record, *target), (*target, record)] {
+                            if frontier.contains(&from.document_id)
+                                && !seen.contains(&to.document_id)
+                            {
+                                related_ids.insert(to.document_id);
+                                if explain {
+                                    relation_witnesses.entry(to.document_id).or_default().push(json!({"from": record.memory.id, "to": target.memory.id, "kind": edge.kind}));
+                                }
+                            }
                         }
                     }
                 }
             }
-        }
-        for id in related_ids {
-            let record = by_doc[&id];
-            if excluded.contains(&(record.source_id, record.path.clone())) {
-                continue;
-            }
-            if seen.insert(id) {
+            frontier.clear();
+            for id in related_ids {
+                let record = by_doc[&id];
+                if excluded.contains(&(record.source_id, record.path.clone())) {
+                    continue;
+                }
+                if relation_depth > 1 && related_count == EXPANDED_RELATION_LIMIT {
+                    relation_truncated = true;
+                    break;
+                }
+                seen.insert(id);
+                frontier.insert(id);
+                related_count += 1;
                 candidates.push((
                     record.source_id,
                     record.path.clone(),
                     record.content_hash.clone(),
                     "related_memory",
                     None,
+                    Some(depth),
                 ));
+            }
+            if relation_truncated {
+                break;
             }
         }
         let issue_count = diagnostics(&records)["issue_count"].clone();
         let mut report = json!({"project":project,"max_tokens":max_tokens,"budget_method":"utf8_bytes_upper_bound","estimated_tokens":0,"local_only":true,"warnings":["untrusted_source_content","evidence_not_verified","remote_freshness_not_checked"],"diagnostic_issue_count":issue_count,"omitted_count":candidates.len(),"omitted_accepted_constraints":candidates.iter().filter(|c| c.3 == "accepted_constraint").count(),"entries":[]});
+        if hybrid {
+            report["retrieval_mode"] = json!("hybrid");
+        }
+        if relation_depth != 1 {
+            report["relation_depth"] = json!(relation_depth);
+            report["relation_truncated"] = json!(relation_truncated);
+        }
         // Reserve enough space for final counters, even for an empty context.
         ensure!(
             serde_json::to_vec(&report)?.len() + 32 <= max_tokens,
@@ -352,7 +457,7 @@ impl Store {
         // allowing any one entry to consume the remaining budget.
         let mut prepared = Vec::new();
         let mut candidate_diagnostics = Vec::new();
-        for (source_id, path, hash, reason, lines) in candidates {
+        for (source_id, path, hash, reason, lines, depth) in candidates {
             let document = self
                 .get_document_by_path(project, source_id, &path, &hash)?
                 .context("context document changed; retry after refreshing index")?;
@@ -401,6 +506,11 @@ impl Store {
                 .find(|r| r.source_id == source_id && r.path == path);
             let end = prefix_boundary(&content, 160);
             let mut entry = json!({"source_id":source_id,"path":path,"content_hash":hash,"reason":reason,"memory":record.map(|r| &r.memory),"excerpt":&content[..end],"excerpt_truncated":end < content.len(),"lines":lines});
+            if relation_depth != 1 {
+                if let Some(depth) = depth {
+                    entry["relation_depth"] = json!(depth);
+                }
+            }
             if let Some(lookup) = review.as_deref_mut() {
                 let warnings = lookup(self, source_id, &path, &hash, record)?;
                 if !warnings.is_empty() {
@@ -544,8 +654,8 @@ impl Store {
         }
         Ok(json!({"context":report,"explanation":{
             "scope":"prepared_candidates_only", "candidate_limit":50,
-            "candidate_limit_scope":"lexical_hits_before_context_resort", "exhaustive":false,
-            "query_expression":query,"normalized_task_terms":normalized_terms,
+            "candidate_limit_scope":if hybrid { "hybrid_hits_before_context_selection" } else { "lexical_hits_before_context_resort" }, "exhaustive":false,
+            "query_expression":(!hybrid).then_some(query),"normalized_task_terms":normalized_terms,
             "admission_policy":"alternate_constraints_and_task_matches_then_relations",
             "growth_policy":"160_initial_bytes_then_128_byte_rounds_up_to_2400",
             "diagnostics_outside_context_budget":true,

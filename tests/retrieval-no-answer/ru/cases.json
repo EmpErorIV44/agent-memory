@@ -1,0 +1,402 @@
+[
+  {
+    "id": "ru-access-card-return-positive-1",
+    "mode": "search",
+    "query": "возврат пропуска последний рабочий день",
+    "relevant": [
+      "access-card-return.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The access-card-return note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "ru-access-card-return-positive-2",
+    "mode": "search",
+    "query": "когда перестанет работать потерянный пропуск после подачи заявления",
+    "relevant": [
+      "access-card-return.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "The access-card-return note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "ru-access-card-return-positive-3",
+    "mode": "search",
+    "query": "When must a departing employee return their office access card",
+    "relevant": [
+      "access-card-return.md"
+    ],
+    "forbidden": [],
+    "category": "en-to-ru",
+    "rationale": "The access-card-return note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "ru-access-card-return-positive-4",
+    "mode": "search",
+    "query": "ReturnOfficeAccessCard",
+    "relevant": [
+      "access-card-return.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "The access-card-return note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "ru-access-card-return-negative-1",
+    "mode": "search",
+    "query": "Какой штраф назначают за потерю офисного пропуска",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The access-card-return note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "ru-access-card-return-negative-2",
+    "mode": "search",
+    "query": "Кому передают возвращённый пропуск на складе кадровых документов",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The access-card-return note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "ru-access-card-return-negative-3",
+    "mode": "search",
+    "query": "How long are blocked office access card records retained",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative-en-to-ru",
+    "rationale": "The access-card-return note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "ru-access-card-return-negative-4",
+    "mode": "search",
+    "query": "Можно ли получить новый пропуск до блокировки утерянного",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The access-card-return note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "ru-service-desk-escalation-positive-1",
+    "mode": "search",
+    "query": "эскалация заявки два часа без ответа",
+    "relevant": [
+      "service-desk-escalation.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The service-desk-escalation note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "ru-service-desk-escalation-positive-2",
+    "mode": "search",
+    "query": "кому достанется обращение если в рабочее время никто не ответит",
+    "relevant": [
+      "service-desk-escalation.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "The service-desk-escalation note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "ru-service-desk-escalation-positive-3",
+    "mode": "search",
+    "query": "When does an unanswered support ticket move to the on call engineer",
+    "relevant": [
+      "service-desk-escalation.md"
+    ],
+    "forbidden": [],
+    "category": "en-to-ru",
+    "rationale": "The service-desk-escalation note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "ru-service-desk-escalation-positive-4",
+    "mode": "search",
+    "query": "EscalateDeskRequest",
+    "relevant": [
+      "service-desk-escalation.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "The service-desk-escalation note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "ru-service-desk-escalation-negative-1",
+    "mode": "search",
+    "query": "Какой адрес электронной почты у дежурного инженера службы поддержки",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The service-desk-escalation note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "ru-service-desk-escalation-negative-2",
+    "mode": "search",
+    "query": "Что делать если ответ на срочную заявку дан неверно",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The service-desk-escalation note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "ru-service-desk-escalation-negative-3",
+    "mode": "search",
+    "query": "Does the support desk send an SMS when a ticket is escalated",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative-en-to-ru",
+    "rationale": "The service-desk-escalation note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "ru-service-desk-escalation-negative-4",
+    "mode": "search",
+    "query": "Какие праздничные дни исключают из рабочего графика поддержки",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The service-desk-escalation note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "ru-team-archive-review-positive-1",
+    "mode": "search",
+    "query": "проверка контрольной суммы архива перед передачей",
+    "relevant": [
+      "team-archive-review.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The team-archive-review note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "ru-team-archive-review-positive-2",
+    "mode": "search",
+    "query": "можно ли отправить пакет другой команде если один файл отличается от записанного",
+    "relevant": [
+      "team-archive-review.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "The team-archive-review note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "ru-team-archive-review-positive-3",
+    "mode": "search",
+    "query": "What happens when one file checksum differs before the archive is transferred",
+    "relevant": [
+      "team-archive-review.md"
+    ],
+    "forbidden": [],
+    "category": "en-to-ru",
+    "rationale": "The team-archive-review note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "ru-team-archive-review-positive-4",
+    "mode": "search",
+    "query": "VerifyTeamArchiveTransfer",
+    "relevant": [
+      "team-archive-review.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "The team-archive-review note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "ru-team-archive-review-negative-1",
+    "mode": "search",
+    "query": "Какой алгоритм контрольной суммы обязателен для архива команды",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The team-archive-review note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "ru-team-archive-review-negative-2",
+    "mode": "search",
+    "query": "Где скачать ключ для подписи контрольных сумм архива",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The team-archive-review note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "ru-team-archive-review-negative-3",
+    "mode": "search",
+    "query": "What is the largest archive size that a team can transfer",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative-en-to-ru",
+    "rationale": "The team-archive-review note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "ru-team-archive-review-negative-4",
+    "mode": "search",
+    "query": "Сколько дней хранится архив после передачи",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The team-archive-review note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "ru-meter-reading-correction-positive-1",
+    "mode": "search",
+    "query": "исправление показаний счётчика после закрытия периода",
+    "relevant": [
+      "meter-reading-correction.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The meter-reading-correction note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "ru-meter-reading-correction-positive-2",
+    "mode": "search",
+    "query": "в какой ведомости отразят ошибку если месяц расчёта уже завершён",
+    "relevant": [
+      "meter-reading-correction.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "The meter-reading-correction note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "ru-meter-reading-correction-positive-3",
+    "mode": "search",
+    "query": "Can a submitted meter reading still be corrected after the billing period closes",
+    "relevant": [
+      "meter-reading-correction.md"
+    ],
+    "forbidden": [],
+    "category": "en-to-ru",
+    "rationale": "The meter-reading-correction note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "ru-meter-reading-correction-positive-4",
+    "mode": "search",
+    "query": "CorrectSubmittedMeterReading",
+    "relevant": [
+      "meter-reading-correction.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "The meter-reading-correction note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "ru-meter-reading-correction-negative-1",
+    "mode": "search",
+    "query": "Какая плата взимается за исправление показаний счётчика",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The meter-reading-correction note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "ru-meter-reading-correction-negative-2",
+    "mode": "search",
+    "query": "Кто проверяет фотографию счётчика при изменении показаний",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The meter-reading-correction note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "ru-meter-reading-correction-negative-3",
+    "mode": "search",
+    "query": "What is the maximum number of corrections in one billing period",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative-en-to-ru",
+    "rationale": "The meter-reading-correction note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "ru-meter-reading-correction-negative-4",
+    "mode": "search",
+    "query": "Какой коэффициент применяют к исправленным ночным показаниям счётчика",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The meter-reading-correction note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "ru-coupon-combination-positive-1",
+    "mode": "search",
+    "query": "в одном заказе один промокод кампании",
+    "relevant": [
+      "coupon-combination.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The coupon-combination note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "ru-coupon-combination-positive-2",
+    "mode": "search",
+    "query": "можно ли сохранить обе скидки если добавить другой код в корзину",
+    "relevant": [
+      "coupon-combination.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "The coupon-combination note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "ru-coupon-combination-positive-3",
+    "mode": "search",
+    "query": "What does checkout do when a shopper enters a second campaign coupon",
+    "relevant": [
+      "coupon-combination.md"
+    ],
+    "forbidden": [],
+    "category": "en-to-ru",
+    "rationale": "The coupon-combination note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "ru-coupon-combination-positive-4",
+    "mode": "search",
+    "query": "ApplySingleCampaignCoupon",
+    "relevant": [
+      "coupon-combination.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "The coupon-combination note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "ru-coupon-combination-negative-1",
+    "mode": "search",
+    "query": "Какой срок действия у первого промокода кампании",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The coupon-combination note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "ru-coupon-combination-negative-2",
+    "mode": "search",
+    "query": "Можно ли применить подарочный сертификат вместе с промокодом",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The coupon-combination note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "ru-coupon-combination-negative-3",
+    "mode": "search",
+    "query": "Which currencies are eligible for campaign coupons at checkout",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative-en-to-ru",
+    "rationale": "The coupon-combination note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "ru-coupon-combination-negative-4",
+    "mode": "search",
+    "query": "Как поделить скидку промокода между позициями при возврате",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The coupon-combination note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  }
+]

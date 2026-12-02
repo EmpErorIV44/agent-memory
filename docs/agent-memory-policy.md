@@ -69,6 +69,13 @@ After meaningful work, consider retaining a concise new result: an explicitly
 requested memory, a verified implementation outcome, an accepted decision with
 reasons, or an enduring project constraint. Search for duplicates first. Record
 status and evidence (files, tests, or user decision); clearly label plans as plans.
+When memory_write_knowledge is available, use it for these structured notes.
+For creation, supply a stable ID, title, short summary, kind, status, Markdown
+body and at least one topical tag chosen from the subject of the note. The
+server creates YAML frontmatter and dates. For updates, read the full note and
+use its hash. Omit fields you want to keep. If the existing knowledge note has
+no title or topical tags, supply them when updating it. If only memory_write is available,
+include the same frontmatter and topical tags in the Markdown yourself.
 Before saving, find and read relevant related notes. Add explicit Markdown links
 when their relevance is grounded; do not invent targets or infer semantic types.
 Use memory_links when available to inspect outgoing links and computed backlinks.
@@ -87,7 +94,7 @@ disabled, offer a draft when useful; do not bypass permissions by writing source
 Markdown directly. Before writing, use memory_sources to select a writable source.
 Prefer creating a focused note. Before updating, use memory_get with source_id,
 path and content_hash (prefer this over chunk mode with include_document=true), and preserve
-the complete document and its frontmatter. Pass document.content_hash, the
+the complete document and its frontmatter when using memory_write. Pass document.content_hash, the
 full-document hash, as expected_hash. A search chunk is not a complete file.
 On conflict, read again and reconcile; do not force overwrite contradictory facts.
 If indexed=false, report that Markdown was saved and indexing needs repair;

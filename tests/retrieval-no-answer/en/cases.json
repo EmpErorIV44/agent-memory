@@ -1,0 +1,402 @@
+[
+  {
+    "id": "en-scheduler-pause-positive-1",
+    "mode": "search",
+    "query": "scheduled import paused queued attempts",
+    "relevant": [
+      "scheduler-pause.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The scheduler-pause note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "en-scheduler-pause-positive-2",
+    "mode": "search",
+    "query": "What happens to the job that was already underway when I temporarily halt recurring imports",
+    "relevant": [
+      "scheduler-pause.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "The scheduler-pause note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "en-scheduler-pause-positive-3",
+    "mode": "search",
+    "query": "Завершится ли уже запущенная загрузка, если приостановить расписание",
+    "relevant": [
+      "scheduler-pause.md"
+    ],
+    "forbidden": [],
+    "category": "ru-to-en",
+    "rationale": "The scheduler-pause note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "en-scheduler-pause-positive-4",
+    "mode": "search",
+    "query": "SuspendScheduledImport",
+    "relevant": [
+      "scheduler-pause.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "The scheduler-pause note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "en-scheduler-pause-negative-1",
+    "mode": "search",
+    "query": "What is the maximum pause duration for a scheduled import",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The scheduler-pause note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "en-scheduler-pause-negative-2",
+    "mode": "search",
+    "query": "Кто получает уведомление о приостановке импорта по расписанию",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative-ru-to-en",
+    "rationale": "The scheduler-pause note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "en-scheduler-pause-negative-3",
+    "mode": "search",
+    "query": "How much disk space is reserved for cancelled queued import attempts",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The scheduler-pause note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "en-scheduler-pause-negative-4",
+    "mode": "search",
+    "query": "Does pausing an import also convert its source timestamps to UTC",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The scheduler-pause note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "en-tenant-search-mask-positive-1",
+    "mode": "search",
+    "query": "tenant search preview last four characters",
+    "relevant": [
+      "tenant-search-mask.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The tenant-search-mask note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "en-tenant-search-mask-positive-2",
+    "mode": "search",
+    "query": "What portion of an identifier can someone see without opening the detailed customer record",
+    "relevant": [
+      "tenant-search-mask.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "The tenant-search-mask note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "en-tenant-search-mask-positive-3",
+    "mode": "search",
+    "query": "Сколько последних знаков идентификатора клиента видно в предварительном просмотре поиска",
+    "relevant": [
+      "tenant-search-mask.md"
+    ],
+    "forbidden": [],
+    "category": "ru-to-en",
+    "rationale": "The tenant-search-mask note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "en-tenant-search-mask-positive-4",
+    "mode": "search",
+    "query": "RedactTenantPreview",
+    "relevant": [
+      "tenant-search-mask.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "The tenant-search-mask note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "en-tenant-search-mask-negative-1",
+    "mode": "search",
+    "query": "Does search preview masking also apply to customer CSV exports",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The tenant-search-mask note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "en-tenant-search-mask-negative-2",
+    "mode": "search",
+    "query": "Which role must approve an exception to search preview masking",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The tenant-search-mask note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "en-tenant-search-mask-negative-3",
+    "mode": "search",
+    "query": "Какой шаблон маски используют для скрытых символов идентификатора клиента",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative-ru-to-en",
+    "rationale": "The tenant-search-mask note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "en-tenant-search-mask-negative-4",
+    "mode": "search",
+    "query": "How long are saved search alerts retained",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The tenant-search-mask note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "en-shipment-hold-positive-1",
+    "mode": "search",
+    "query": "refrigerated shipment hold carrier acceptance",
+    "relevant": [
+      "shipment-hold.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The shipment-hold note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "en-shipment-hold-positive-2",
+    "mode": "search",
+    "query": "Can dispatch stop a chilled parcel after it has already been handed over",
+    "relevant": [
+      "shipment-hold.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "The shipment-hold note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "en-shipment-hold-positive-3",
+    "mode": "search",
+    "query": "Куда возвращается охлаждённая посылка после снятия запрета на отправку",
+    "relevant": [
+      "shipment-hold.md"
+    ],
+    "forbidden": [],
+    "category": "ru-to-en",
+    "rationale": "The shipment-hold note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "en-shipment-hold-positive-4",
+    "mode": "search",
+    "query": "PlaceColdShipmentHold",
+    "relevant": [
+      "shipment-hold.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "The shipment-hold note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "en-shipment-hold-negative-1",
+    "mode": "search",
+    "query": "What temperature must a refrigerated parcel maintain during a shipment hold",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The shipment-hold note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "en-shipment-hold-negative-2",
+    "mode": "search",
+    "query": "How long may an operator keep a chilled consignment on hold",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The shipment-hold note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "en-shipment-hold-negative-3",
+    "mode": "search",
+    "query": "Кто оплачивает хранение охлаждённой посылки при задержке отправки",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative-ru-to-en",
+    "rationale": "The shipment-hold note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "en-shipment-hold-negative-4",
+    "mode": "search",
+    "query": "Can the carrier accept an overnight hold on a frozen international consignment",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The shipment-hold note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "en-rebate-window-positive-1",
+    "mode": "search",
+    "query": "partner rebate claim forty five days",
+    "relevant": [
+      "rebate-window.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The rebate-window note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "en-rebate-window-positive-2",
+    "mode": "search",
+    "query": "What proof must a partner produce to collect the contractual discount after settlement",
+    "relevant": [
+      "rebate-window.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "The rebate-window note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "en-rebate-window-positive-3",
+    "mode": "search",
+    "query": "Какой срок подачи заявки на партнёрскую скидку после расчёта",
+    "relevant": [
+      "rebate-window.md"
+    ],
+    "forbidden": [],
+    "category": "ru-to-en",
+    "rationale": "The rebate-window note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "en-rebate-window-positive-4",
+    "mode": "search",
+    "query": "ClaimPartnerRebate",
+    "relevant": [
+      "rebate-window.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "The rebate-window note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "en-rebate-window-negative-1",
+    "mode": "search",
+    "query": "What minimum settlement amount qualifies for a partner rebate claim",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The rebate-window note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "en-rebate-window-negative-2",
+    "mode": "search",
+    "query": "Which bank account receives a successful partner rebate",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The rebate-window note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "en-rebate-window-negative-3",
+    "mode": "search",
+    "query": "Какой процент партнёрской скидки полагается крупному продавцу",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative-ru-to-en",
+    "rationale": "The rebate-window note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "en-rebate-window-negative-4",
+    "mode": "search",
+    "query": "May a rebate claim be submitted after acquiring the settling partner",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The rebate-window note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "en-cache-revalidation-positive-1",
+    "mode": "search",
+    "query": "expired storefront cache refresh ten minutes",
+    "relevant": [
+      "cache-revalidation.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The cache-revalidation note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "en-cache-revalidation-positive-2",
+    "mode": "search",
+    "query": "Will visitors keep seeing an older storefront response while the first replacement is being fetched",
+    "relevant": [
+      "cache-revalidation.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "The cache-revalidation note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "en-cache-revalidation-positive-3",
+    "mode": "search",
+    "query": "Что происходит со старой записью витрины после ошибки обновления кеша",
+    "relevant": [
+      "cache-revalidation.md"
+    ],
+    "forbidden": [],
+    "category": "ru-to-en",
+    "rationale": "The cache-revalidation note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "en-cache-revalidation-positive-4",
+    "mode": "search",
+    "query": "RevalidateStorefrontCache",
+    "relevant": [
+      "cache-revalidation.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "The cache-revalidation note explicitly answers the query or names the symbol."
+  },
+  {
+    "id": "en-cache-revalidation-negative-1",
+    "mode": "search",
+    "query": "Which eviction strategy does the storefront cache use when full",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The cache-revalidation note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "en-cache-revalidation-negative-2",
+    "mode": "search",
+    "query": "What is the maximum size of a storefront cache entry",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The cache-revalidation note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "en-cache-revalidation-negative-3",
+    "mode": "search",
+    "query": "Каким ключом подписывают сообщения об очистке кеша витрины",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative-ru-to-en",
+    "rationale": "The cache-revalidation note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  },
+  {
+    "id": "en-cache-revalidation-negative-4",
+    "mode": "search",
+    "query": "How many retry attempts occur within the ten minute storefront cache grace window",
+    "relevant": [],
+    "forbidden": [],
+    "category": "hard-negative",
+    "rationale": "The cache-revalidation note covers the surrounding topic but does not supply this specific information; no other note supplies it."
+  }
+]

@@ -1,5 +1,39 @@
 # Note dates and tags
 
+## Write structured knowledge
+
+Use `memory_write_knowledge` when saving a decision, constraint, fact or
+verified implementation. It builds valid YAML frontmatter from separate fields.
+New notes require topic tags, a display title, a stable ID, kind, status,
+summary and Markdown body. The server sets the project and dates.
+
+```json
+{
+  "project": "demo",
+  "source_id": 1,
+  "path": "decisions/local-index.md",
+  "stable_id": "local-index",
+  "title": "Keep a local search index",
+  "tags": ["search", "sqlite"],
+  "kind": "decision",
+  "status": "accepted",
+  "summary": "Use a rebuildable SQLite index for Markdown.",
+  "body": "# Decision\n\nRebuild the search index from the Markdown sources."
+}
+```
+
+For an update, read the current note and pass its full-document SHA-256 as
+`expected_hash`. Omit fields you want to retain, including existing tags.
+IDs are stable across updates. The structured writer preserves unrelated
+frontmatter values and may normalize YAML formatting. The normal MCP write
+policy, project permissions, revision history and index reporting apply.
+
+The CLI equivalent is `agent-memory memory write-knowledge --project demo
+--source-id 1 --path decisions/local-index.md --edit-file edit.json`. The JSON
+file contains the edit fields from `stable_id` through `body`. Pass
+`--expected-hash` on updates. Use the regular Markdown writer when you want
+to supply the complete note.
+
 Optional root-level frontmatter records authored note metadata:
 
 ```yaml

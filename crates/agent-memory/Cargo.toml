@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+semantic = ["dep:fastembed", "dep:ort", "dep:zip"]
+
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
@@ -12,11 +15,15 @@ memory-core = { path = "../memory-core" }
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tokio.workspace = true
 rmcp.workspace = true
 tempfile.workspace = true
 cap-std.workspace = true
 cap-primitives.workspace = true
+fastembed = { version = "=5.8.1", optional = true, default-features = false, features = ["ort-load-dynamic"] }
+ort = { version = "=2.0.0-rc.11", optional = true, default-features = false, features = ["load-dynamic"] }
+zip = { version = "9.9", optional = true, default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 rmcp = { workspace = true, features = ["client", "transport-child-process"] }

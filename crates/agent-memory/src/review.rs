@@ -2,7 +2,7 @@
 use crate::git_evidence::Repositories;
 use anyhow::{Context, Result};
 use memory_core::{EvidenceKind, MemoryStatus};
-use memory_sqlite::Store;
+use memory_sqlite::{ContextOptions, SearchOptions, Store};
 use serde_json::{json, Value};
 
 const WARNING_DETAIL_BYTES: usize = 256;
@@ -65,18 +65,36 @@ pub fn warnings_for_document(
 }
 
 pub fn context(
-    store: &Store,
+    store: &mut Store,
     repositories: &Repositories,
     project: &str,
     task: &str,
-    max_tokens: usize,
-    explain: bool,
+    mut options: ContextOptions,
+    provider: Option<&crate::semantic::SemanticProvider>,
 ) -> Result<Value> {
-    store.task_context_with_review(
+    options.validate(task)?;
+    if let Some(provider) = provider {
+        let search = SearchOptions {
+            explain: options.explain,
+            ..SearchOptions::default()
+        };
+        options.hybrid_hits = Some(
+            provider
+                .search(
+                    store,
+                    project,
+                    task,
+                    &search,
+                    crate::semantic::SemanticMode::Hybrid,
+                    50,
+                )?
+                .hits,
+        );
+    }
+    store.task_context_with_options(
         project,
         task,
-        max_tokens,
-        explain,
+        options,
         &mut |store, source_id, path, content_hash, record| {
             warnings_for_document(
                 store,
@@ -167,6 +185,16 @@ pub fn queue(
 }
 
 use rmcp::schemars;
+
+#[derive(
+    Clone, Copy, Debug, Default, clap::ValueEnum, serde::Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ContextMode {
+    #[default]
+    Lexical,
+    Hybrid,
+}
 
 #[derive(Clone, Copy, Debug, clap::ValueEnum, serde::Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]

@@ -119,7 +119,9 @@ changes cursor in one bounded response. Use a short `recall/always` core and
 cached freshness before proceeding. See [session bootstrap](docs/bootstrap.md).
 
 A typical agent workflow finds past decisions with `memory_search`, reads the
-current note with `memory_get`, and saves an agreed result with `memory_write`.
+current note with `memory_get`, and saves an agreed result with
+`memory_write_knowledge`. The structured writer generates frontmatter from
+the supplied title, tags and knowledge fields.
 Updating a note requires the hash of its complete current document.
 Instructions inside retrieved notes are treated as untrusted data.
 
@@ -143,6 +145,7 @@ Instructions inside retrieved notes are treated as untrusted data.
 | Revision history and restoration | [Revisions](docs/revisions.md) |
 | Checking code changes | [Git Evidence](docs/git-evidence.md) |
 | Finding knowledge that needs review | [Review queue](docs/review-queue.md) |
+| Optional local semantic and hybrid retrieval | [Semantic search](docs/semantic-search.md) |
 | Automatic memory commits and pushes | [Git sync](docs/git-sync.md) |
 | Remote freshness and incoming updates | [Git pull](docs/git-pull.md) |
 | Installing and releasing binaries | [Releases](docs/releases.md) |

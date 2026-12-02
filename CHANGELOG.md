@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## 0.8.0
+
+- Install the pinned local E5 model and supported CPU runtime on demand with
+  artifact verification. Release archives include opt-in semantic support.
+- Create and update structured notes through the typed knowledge writer.
+  Creation requires topical tags and builds validated frontmatter. Updates
+  are hash-guarded and preserve omitted metadata.
+- Add opt-in local E5 semantic and hybrid search with a rebuildable embedding
+  cache and reciprocal rank fusion.
+- Allow hybrid task context and bounded multi-hop relation traversal while
+  keeping existing lexical defaults and response budgets.
+- Add optional task-scoped, advisory contradiction diagnostics with local
+  Ollama and source hashes for each proposed conflict.
+- Benchmark lexical, semantic and hybrid retrieval on the same query set,
+  with language and scenario breakdowns and latency measurements.
+
 ## 0.7.0
 
 - Flag Markdown documents for review through CLI and MCP. Record the outcome

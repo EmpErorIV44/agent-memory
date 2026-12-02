@@ -9,6 +9,10 @@ spec = importlib.util.spec_from_file_location(
     'evaluate_retrieval', Path(__file__).resolve().parents[1] / 'scripts/evaluate-retrieval.py')
 evaluation = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(evaluation)
+benchmark_spec = importlib.util.spec_from_file_location(
+    'benchmark_search_modes', Path(__file__).resolve().parents[1] / 'scripts/benchmark-search-modes.py')
+benchmark = importlib.util.module_from_spec(benchmark_spec)
+benchmark_spec.loader.exec_module(benchmark)
 
 
 class RetrievalEvaluationTests(unittest.TestCase):
@@ -34,6 +38,13 @@ class RetrievalEvaluationTests(unittest.TestCase):
         case['mode'] = 'context'
         self.assertTrue(evaluation.score(case, [f'{i}.md' for i in range(10)] + ['target.md'])['quality_pass'])
 
+    def test_ndcg_uses_grades_unique_document_ranks_and_positive_judgments(self):
+        case = dict(self.case(), relevant=['target.md', 'weak.md'], relevance_grades={'target.md': 3})
+        self.assertEqual(evaluation.ndcg(case, ['target.md', 'target.md', 'weak.md'], 5), 1)
+        self.assertAlmostEqual(evaluation.ndcg(case, ['weak.md', 'target.md'], 1), 1 / 7)
+        self.assertEqual(evaluation.ndcg(case, ['old.md'], 5), 0)
+        self.assertIsNone(evaluation.ndcg(self.case() | {'relevant': []}, [], 5))
+
     def test_negative_case_does_not_claim_perfect_recall(self):
         case = self.case()
         case['relevant'] = []
@@ -56,7 +67,8 @@ class RetrievalEvaluationTests(unittest.TestCase):
             self.assertEqual(evaluation.load_suite(root), [good])
             for bad in [dict(good, relevant=['../target.md']), dict(good, forbidden=['target.md']),
                         dict(good, relevant=['absent.md']), dict(good, max_tokens=True),
-                        dict(good, literal='true')]:
+                        dict(good, literal='true'), dict(good, relevance_grades={'target.md': True}),
+                        dict(good, relevance_grades={'old.md': 1})]:
                 (root / 'cases.json').write_text(json.dumps([bad]))
                 with self.subTest(bad=bad), self.assertRaises(ValueError):
                     evaluation.load_suite(root)
@@ -157,6 +169,63 @@ class RetrievalEvaluationTests(unittest.TestCase):
                 errors = [r['error'] for r in invalid['cases'] if 'error' in r]
                 self.assertTrue(errors)
                 self.assertTrue(any('mismatched hash' in e if failure == 'wrong_hash' else 'budget' in e for e in errors))
+
+    def test_mode_matrix_preserves_literal_control_and_measures_repeats(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            fixtures = root / 'fixtures'
+            model = root / 'model'
+            model.mkdir()
+            (model / 'model.onnx').write_bytes(b'user supplied local model')
+            binary = root / 'binary'
+            binary.write_bytes(b'fake executable for hash')
+            for language in ('en', 'ru'):
+                suite = fixtures / language
+                (suite / 'notes').mkdir(parents=True)
+                (suite / 'notes/target.md').write_text('# Current')
+                (suite / 'notes/old.md').write_text('# Historical')
+                (suite / 'cases.json').write_text(json.dumps([
+                    dict(self.case(), category='paraphrase', relevance_grades={'target.md': 2}),
+                    dict(self.case(), id='control', category='punctuation', literal=True),
+                    dict(self.case(), id='omitted', mode='context'),
+                ]))
+            hit = {'path': 'target.md',
+                   'content_hash': evaluation.digest(fixtures / 'en/notes/target.md')}
+            calls = []
+
+            def fake_invoke(selected_binary, args, cwd):
+                self.assertEqual(selected_binary, binary)
+                if args == ['--version']:
+                    return 'agent-memory fake'
+                if 'rebuild' in args:
+                    return ''
+                self.assertIn('search', args)
+                calls.append(args)
+                payload = {'hits': [hit, hit]}
+                if '--model-dir' in args:
+                    self.assertEqual(args[args.index('--model-dir') + 1], str(model))
+                    self.assertIn('--explain', args)
+                    self.assertNotIn('--literal', args)
+                    payload['semantic'] = {'model_key': 'demo', 'cache_hits': 2, 'cache_misses': 0,
+                                           'cached_vectors_written': 0}
+                return json.dumps(payload)
+
+            with patch.object(benchmark.retrieval, 'invoke', side_effect=fake_invoke):
+                report = benchmark.benchmark(binary, fixtures, model)
+            self.assertEqual(list(report['modes']), list(benchmark.MODES))
+            self.assertEqual(len(calls), 32)
+            for mode, run in report['modes'].items():
+                self.assertEqual(run['metrics']['all']['cases'], 4)
+                self.assertEqual(run['metrics']['non_literal']['cases'], 2)
+                self.assertEqual(run['metrics']['by_suite_and_category']['ru']['paraphrase']['mean_ndcg_at_5'], 1)
+                self.assertEqual(run['metrics']['all']['latency_ms']['repeat']['calls'], 4)
+                controls = [row for row in run['cases'] if row.get('literal')]
+                self.assertTrue(all(row['effective_search_mode'] == 'fts' for row in controls))
+                self.assertTrue(all('semantic_cache' not in row for row in controls))
+                if mode in ('semantic', 'hybrid'):
+                    self.assertEqual(run['metrics']['all']['semantic_cache']['repeat']['cache_hits'], 4)
+            self.assertEqual(report['semantic_model_key'], 'demo')
+            self.assertIn('model.onnx', report['model_files_sha256'])
 
     def test_exit_status_distinguishes_quality_from_operations(self):
         row = dict(self.case(), quality_pass=False, error='invalid JSON', suite='en')

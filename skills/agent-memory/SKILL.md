@@ -7,6 +7,11 @@ description: Use connected Agent Memory MCP to recall project decisions and cons
 
 Use the connected server's `memory_search`, `memory_get`, `memory_sources`, and,
 when enabled, `memory_write`. Tool names may have a client-specific prefix.
+Prefer `memory_write_knowledge` when available for decisions, constraints,
+facts and verified implementation notes. Supply a title, topical tags, stable
+ID, kind, status, summary and Markdown body on creation. For updates, read the
+full note and pass its content hash. Fields you omit retain their current values.
+Supply a title or topical tags if the existing knowledge note lacks them.
 When available, `memory_list` and `memory_get_record` expose structured knowledge
 by stable logical Memory ID. New servers return compact `memory_list` entries by
 default (ID/kind/status/summary, title, source_id/path/content_hash); evidence and

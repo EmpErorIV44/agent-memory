@@ -6,6 +6,7 @@ pub use operations::{
     save_operation,
 };
 mod history;
+mod knowledge;
 pub use edits::{finish_move_markdown, move_markdown};
 pub mod links;
 mod metadata;
@@ -13,6 +14,7 @@ mod write;
 use anyhow::{Context, Result};
 use cap_std::fs::Dir;
 pub use history::{get_revision, list_revisions, PublishedWriteError, Revision, RevisionDocument};
+pub use knowledge::{prepare_knowledge_edit, KnowledgeEdit};
 pub use links::{extract_links, rewrite_links, DocumentLink};
 pub use metadata::{
     current_date_utc, parse_metadata, parse_metadata_for_read, prepare_note_metadata,

@@ -1,0 +1,40 @@
+[
+  {
+    "id": "ru-to-en-refresh-reuse",
+    "mode": "search",
+    "query": "Что произойдёт с другими ключами в одной сессии если повторно использовать уже обменянный ключ обновления",
+    "relevant": ["session-rotation.md", "rotation-audit.md"],
+    "relevance_grades": {"session-rotation.md": 3, "rotation-audit.md": 1},
+    "forbidden": [],
+    "category": "ru-to-en",
+    "rationale": "The rotation policy specifies family-wide revocation; the audit note supports investigation."
+  },
+  {
+    "id": "ru-to-en-dead-letter-replay",
+    "mode": "search",
+    "query": "Когда оператору разрешено снова отправить сообщение из очереди недоставленных сообщений",
+    "relevant": ["queue-replay.md"],
+    "forbidden": [],
+    "category": "ru-to-en",
+    "rationale": "The operator must first record the cause of the prior failure."
+  },
+  {
+    "id": "en-exact-source-path",
+    "mode": "search",
+    "query": "src/session/token_rotation.rs",
+    "literal": true,
+    "relevant": ["session-rotation.md"],
+    "forbidden": [],
+    "category": "exact-file",
+    "rationale": "Only the rotation policy names this implementation path."
+  },
+  {
+    "id": "en-exact-symbol",
+    "mode": "search",
+    "query": "TokenRotationSchedule",
+    "relevant": ["session-rotation.md"],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "The symbol is defined as a policy entry point only in the rotation note."
+  }
+]

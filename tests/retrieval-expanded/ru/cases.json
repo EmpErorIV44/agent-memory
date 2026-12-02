@@ -1,0 +1,616 @@
+[
+  {
+    "id": "ru-receipt-sequence-direct",
+    "mode": "search",
+    "query": "номер кассового чека после подтверждения оплаты",
+    "relevant": [
+      "receipt-sequence.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The receipt-sequence policy directly covers this terminology."
+  },
+  {
+    "id": "ru-receipt-sequence-paraphrase",
+    "mode": "search",
+    "query": "как восстановить прежний идентификатор оплаченной покупки после сбоя соединения",
+    "relevant": [
+      "receipt-sequence.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "Answering in ordinary language requires the receipt-sequence policy."
+  },
+  {
+    "id": "ru-receipt-sequence-cross",
+    "mode": "search",
+    "query": "How can a checkout recover its existing receipt number after reconnecting",
+    "relevant": [
+      "receipt-sequence.md"
+    ],
+    "forbidden": [],
+    "category": "en-to-ru",
+    "rationale": "The answer is in the receipt-sequence policy written in the other language."
+  },
+  {
+    "id": "ru-receipt-sequence-symbol",
+    "mode": "search",
+    "query": "ReserveReceiptNumber",
+    "relevant": [
+      "receipt-sequence.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "Only the receipt-sequence policy names this implementation symbol."
+  },
+  {
+    "id": "ru-receipt-sequence-file",
+    "mode": "search",
+    "query": "src/checkout/reserve_receipt.rs",
+    "relevant": [
+      "receipt-sequence.md"
+    ],
+    "forbidden": [],
+    "category": "exact-file",
+    "rationale": "Only the receipt-sequence policy names this implementation path.",
+    "literal": true
+  },
+  {
+    "id": "ru-charge-dispute-direct",
+    "mode": "search",
+    "query": "оспорить списание шестьдесят дней",
+    "relevant": [
+      "charge-dispute.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The charge-dispute policy directly covers this terminology."
+  },
+  {
+    "id": "ru-charge-dispute-paraphrase",
+    "mode": "search",
+    "query": "до какого срока принимают жалобу человека на спорную оплату",
+    "relevant": [
+      "charge-dispute.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "Answering in ordinary language requires the charge-dispute policy."
+  },
+  {
+    "id": "ru-charge-dispute-cross",
+    "mode": "search",
+    "query": "How long does a customer have to challenge a charge",
+    "relevant": [
+      "charge-dispute.md"
+    ],
+    "forbidden": [],
+    "category": "en-to-ru",
+    "rationale": "The answer is in the charge-dispute policy written in the other language."
+  },
+  {
+    "id": "ru-charge-dispute-symbol",
+    "mode": "search",
+    "query": "OpenChargeDispute",
+    "relevant": [
+      "charge-dispute.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "Only the charge-dispute policy names this implementation symbol."
+  },
+  {
+    "id": "ru-charge-dispute-file",
+    "mode": "search",
+    "query": "src/checkout/open_dispute.rs",
+    "relevant": [
+      "charge-dispute.md"
+    ],
+    "forbidden": [],
+    "category": "exact-file",
+    "rationale": "Only the charge-dispute policy names this implementation path.",
+    "literal": true
+  },
+  {
+    "id": "ru-invoice-tax-direct",
+    "mode": "search",
+    "query": "расчёт налога после вычета скидки",
+    "relevant": [
+      "invoice-tax.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The invoice-tax policy directly covers this terminology."
+  },
+  {
+    "id": "ru-invoice-tax-paraphrase",
+    "mode": "search",
+    "query": "скидка уменьшает сумму до прибавления обязательного сбора или уже после",
+    "relevant": [
+      "invoice-tax.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "Answering in ordinary language requires the invoice-tax policy."
+  },
+  {
+    "id": "ru-invoice-tax-cross",
+    "mode": "search",
+    "query": "Does a discount reduce the taxable amount before the charge is calculated",
+    "relevant": [
+      "invoice-tax.md"
+    ],
+    "forbidden": [],
+    "category": "en-to-ru",
+    "rationale": "The answer is in the invoice-tax policy written in the other language."
+  },
+  {
+    "id": "ru-invoice-tax-symbol",
+    "mode": "search",
+    "query": "CalculateInvoiceTax",
+    "relevant": [
+      "invoice-tax.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "Only the invoice-tax policy names this implementation symbol."
+  },
+  {
+    "id": "ru-invoice-tax-file",
+    "mode": "search",
+    "query": "src/checkout/invoice_tax.rs",
+    "relevant": [
+      "invoice-tax.md"
+    ],
+    "forbidden": [],
+    "category": "exact-file",
+    "rationale": "Only the invoice-tax policy names this implementation path.",
+    "literal": true
+  },
+  {
+    "id": "ru-api-expiry-direct",
+    "mode": "search",
+    "query": "ключ интеграции действует девяносто дней",
+    "relevant": [
+      "api-expiry.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The api-expiry policy directly covers this terminology."
+  },
+  {
+    "id": "ru-api-expiry-paraphrase",
+    "mode": "search",
+    "query": "через сколько перестанет работать секрет, которым внешний сервис подтверждает запросы",
+    "relevant": [
+      "api-expiry.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "Answering in ordinary language requires the api-expiry policy."
+  },
+  {
+    "id": "ru-api-expiry-cross",
+    "mode": "search",
+    "query": "How long before a service integration credential stops authenticating requests",
+    "relevant": [
+      "api-expiry.md"
+    ],
+    "forbidden": [],
+    "category": "en-to-ru",
+    "rationale": "The answer is in the api-expiry policy written in the other language."
+  },
+  {
+    "id": "ru-api-expiry-symbol",
+    "mode": "search",
+    "query": "ExpireIntegrationKey",
+    "relevant": [
+      "api-expiry.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "Only the api-expiry policy names this implementation symbol."
+  },
+  {
+    "id": "ru-api-expiry-file",
+    "mode": "search",
+    "query": "src/access/expire_integration_key.rs",
+    "relevant": [
+      "api-expiry.md"
+    ],
+    "forbidden": [],
+    "category": "exact-file",
+    "rationale": "Only the api-expiry policy names this implementation path.",
+    "literal": true
+  },
+  {
+    "id": "ru-ip-allowlist-direct",
+    "mode": "search",
+    "query": "доступ к панели оператора через VPN",
+    "relevant": [
+      "ip-allowlist.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The ip-allowlist policy directly covers this terminology."
+  },
+  {
+    "id": "ru-ip-allowlist-paraphrase",
+    "mode": "search",
+    "query": "как долго приглашённая компания сохраняет сетевой доступ к рабочему кабинету",
+    "relevant": [
+      "ip-allowlist.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "Answering in ordinary language requires the ip-allowlist policy."
+  },
+  {
+    "id": "ru-ip-allowlist-cross",
+    "mode": "search",
+    "query": "How long can an approved contractor network enter the operator console",
+    "relevant": [
+      "ip-allowlist.md"
+    ],
+    "forbidden": [],
+    "category": "en-to-ru",
+    "rationale": "The answer is in the ip-allowlist policy written in the other language."
+  },
+  {
+    "id": "ru-ip-allowlist-symbol",
+    "mode": "search",
+    "query": "AuthorizeOperatorNetwork",
+    "relevant": [
+      "ip-allowlist.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "Only the ip-allowlist policy names this implementation symbol."
+  },
+  {
+    "id": "ru-ip-allowlist-file",
+    "mode": "search",
+    "query": "src/access/operator_network.rs",
+    "relevant": [
+      "ip-allowlist.md"
+    ],
+    "forbidden": [],
+    "category": "exact-file",
+    "rationale": "Only the ip-allowlist policy names this implementation path.",
+    "literal": true
+  },
+  {
+    "id": "ru-device-logout-direct",
+    "mode": "search",
+    "query": "удалённый выход выбранного устройства",
+    "relevant": [
+      "device-logout.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The device-logout policy directly covers this terminology."
+  },
+  {
+    "id": "ru-device-logout-paraphrase",
+    "mode": "search",
+    "query": "останусь ли я в приложении на телефоне, если отключу потерянный ноутбук",
+    "relevant": [
+      "device-logout.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "Answering in ordinary language requires the device-logout policy."
+  },
+  {
+    "id": "ru-device-logout-cross",
+    "mode": "search",
+    "query": "Will disconnecting my lost laptop also sign out my phone",
+    "relevant": [
+      "device-logout.md"
+    ],
+    "forbidden": [],
+    "category": "en-to-ru",
+    "rationale": "The answer is in the device-logout policy written in the other language."
+  },
+  {
+    "id": "ru-device-logout-symbol",
+    "mode": "search",
+    "query": "RemoveLostDeviceSession",
+    "relevant": [
+      "device-logout.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "Only the device-logout policy names this implementation symbol."
+  },
+  {
+    "id": "ru-device-logout-file",
+    "mode": "search",
+    "query": "src/access/remove_lost_device.rs",
+    "relevant": [
+      "device-logout.md"
+    ],
+    "forbidden": [],
+    "category": "exact-file",
+    "rationale": "Only the device-logout policy names this implementation path.",
+    "literal": true
+  },
+  {
+    "id": "ru-export-expiry-direct",
+    "mode": "search",
+    "query": "одноразовая ссылка на выгрузку сутки",
+    "relevant": [
+      "export-expiry.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The export-expiry policy directly covers this terminology."
+  },
+  {
+    "id": "ru-export-expiry-paraphrase",
+    "mode": "search",
+    "query": "можно ли ещё раз скачать готовый архив после перехода по адресу",
+    "relevant": [
+      "export-expiry.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "Answering in ordinary language requires the export-expiry policy."
+  },
+  {
+    "id": "ru-export-expiry-cross",
+    "mode": "search",
+    "query": "Can the customer download the prepared archive again from the same URL",
+    "relevant": [
+      "export-expiry.md"
+    ],
+    "forbidden": [],
+    "category": "en-to-ru",
+    "rationale": "The answer is in the export-expiry policy written in the other language."
+  },
+  {
+    "id": "ru-export-expiry-symbol",
+    "mode": "search",
+    "query": "ExpireCustomerDownload",
+    "relevant": [
+      "export-expiry.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "Only the export-expiry policy names this implementation symbol."
+  },
+  {
+    "id": "ru-export-expiry-file",
+    "mode": "search",
+    "query": "src/export/expire_customer_download.rs",
+    "relevant": [
+      "export-expiry.md"
+    ],
+    "forbidden": [],
+    "category": "exact-file",
+    "rationale": "Only the export-expiry policy names this implementation path.",
+    "literal": true
+  },
+  {
+    "id": "ru-export-privacy-direct",
+    "mode": "search",
+    "query": "удалённые строки до начала выгрузки",
+    "relevant": [
+      "export-privacy.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The export-privacy policy directly covers this terminology."
+  },
+  {
+    "id": "ru-export-privacy-paraphrase",
+    "mode": "search",
+    "query": "что происходит с данными, которые пользователь стёр пока формировался архив",
+    "relevant": [
+      "export-privacy.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "Answering in ordinary language requires the export-privacy policy."
+  },
+  {
+    "id": "ru-export-privacy-cross",
+    "mode": "search",
+    "query": "How is a record deleted during export handled",
+    "relevant": [
+      "export-privacy.md"
+    ],
+    "forbidden": [],
+    "category": "en-to-ru",
+    "rationale": "The answer is in the export-privacy policy written in the other language."
+  },
+  {
+    "id": "ru-export-privacy-symbol",
+    "mode": "search",
+    "query": "ExcludeDeletedExportRows",
+    "relevant": [
+      "export-privacy.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "Only the export-privacy policy names this implementation symbol."
+  },
+  {
+    "id": "ru-export-privacy-file",
+    "mode": "search",
+    "query": "src/export/exclude_deleted_rows.rs",
+    "relevant": [
+      "export-privacy.md"
+    ],
+    "forbidden": [],
+    "category": "exact-file",
+    "rationale": "Only the export-privacy policy names this implementation path.",
+    "literal": true
+  },
+  {
+    "id": "ru-warehouse-cutoff-direct",
+    "mode": "search",
+    "query": "местное время склада после восемнадцати",
+    "relevant": [
+      "warehouse-cutoff.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The warehouse-cutoff policy directly covers this terminology."
+  },
+  {
+    "id": "ru-warehouse-cutoff-paraphrase",
+    "mode": "search",
+    "query": "когда поедет посылка если заявку заполнили вечером по часам пункта отправки",
+    "relevant": [
+      "warehouse-cutoff.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "Answering in ordinary language requires the warehouse-cutoff policy."
+  },
+  {
+    "id": "ru-warehouse-cutoff-cross",
+    "mode": "search",
+    "query": "When is an order dispatched if submitted after the warehouse's evening deadline",
+    "relevant": [
+      "warehouse-cutoff.md"
+    ],
+    "forbidden": [],
+    "category": "en-to-ru",
+    "rationale": "The answer is in the warehouse-cutoff policy written in the other language."
+  },
+  {
+    "id": "ru-warehouse-cutoff-symbol",
+    "mode": "search",
+    "query": "ApplyWarehouseCutoff",
+    "relevant": [
+      "warehouse-cutoff.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "Only the warehouse-cutoff policy names this implementation symbol."
+  },
+  {
+    "id": "ru-warehouse-cutoff-file",
+    "mode": "search",
+    "query": "src/delivery/warehouse_cutoff.rs",
+    "relevant": [
+      "warehouse-cutoff.md"
+    ],
+    "forbidden": [],
+    "category": "exact-file",
+    "rationale": "Only the warehouse-cutoff policy names this implementation path.",
+    "literal": true
+  },
+  {
+    "id": "ru-courier-attempts-direct",
+    "mode": "search",
+    "query": "две попытки вручения в разные дни",
+    "relevant": [
+      "courier-attempts.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The courier-attempts policy directly covers this terminology."
+  },
+  {
+    "id": "ru-courier-attempts-paraphrase",
+    "mode": "search",
+    "query": "куда отправят заказ если никто не был дома при обоих визитах",
+    "relevant": [
+      "courier-attempts.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "Answering in ordinary language requires the courier-attempts policy."
+  },
+  {
+    "id": "ru-courier-attempts-cross",
+    "mode": "search",
+    "query": "Where does the parcel go after the courier fails to hand it over twice",
+    "relevant": [
+      "courier-attempts.md"
+    ],
+    "forbidden": [],
+    "category": "en-to-ru",
+    "rationale": "The answer is in the courier-attempts policy written in the other language."
+  },
+  {
+    "id": "ru-courier-attempts-symbol",
+    "mode": "search",
+    "query": "LimitCourierAttempts",
+    "relevant": [
+      "courier-attempts.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "Only the courier-attempts policy names this implementation symbol."
+  },
+  {
+    "id": "ru-courier-attempts-file",
+    "mode": "search",
+    "query": "src/delivery/limit_courier_attempts.rs",
+    "relevant": [
+      "courier-attempts.md"
+    ],
+    "forbidden": [],
+    "category": "exact-file",
+    "rationale": "Only the courier-attempts policy names this implementation path.",
+    "literal": true
+  },
+  {
+    "id": "ru-negative-piano",
+    "mode": "search",
+    "query": "Как выбрать материал для войлока молоточка пианино",
+    "relevant": [],
+    "forbidden": [],
+    "category": "negative",
+    "rationale": "No corpus policy covers musical instrument repair."
+  },
+  {
+    "id": "ru-negative-tide",
+    "mode": "search",
+    "query": "От чего зависит время прилива у острова",
+    "relevant": [],
+    "forbidden": [],
+    "category": "negative",
+    "rationale": "No corpus policy covers oceanography."
+  },
+  {
+    "id": "ru-negative-key-cutting",
+    "mode": "search",
+    "query": "Где выточить металлический ключ для гаражной двери",
+    "relevant": [],
+    "forbidden": [],
+    "category": "negative",
+    "rationale": "No corpus policy covers locksmith advice despite key vocabulary."
+  },
+  {
+    "id": "ru-negative-tax-transport",
+    "mode": "search",
+    "query": "Какую ставку транспортного налога платить за старый мотоцикл",
+    "relevant": [],
+    "forbidden": [],
+    "category": "negative",
+    "rationale": "No corpus policy covers vehicle tax despite tax vocabulary."
+  },
+  {
+    "id": "ru-negative-warehouse-beans",
+    "mode": "search",
+    "query": "При какой температуре хранить сухие семена фасоли на складе",
+    "relevant": [],
+    "forbidden": [],
+    "category": "negative",
+    "rationale": "No corpus policy covers agriculture despite warehouse overlap."
+  },
+  {
+    "id": "ru-negative-winter-moon",
+    "mode": "search",
+    "query": "Почему зимнее полнолуние видно дольше летнего",
+    "relevant": [],
+    "forbidden": [],
+    "category": "negative",
+    "rationale": "No corpus policy covers astronomy."
+  }
+]

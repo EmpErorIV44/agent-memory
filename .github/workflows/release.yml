@@ -71,6 +71,7 @@ jobs:
       - name: Test release packaging and benchmark runners
         run: make test-python
       - run: cargo +stable clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo +stable clippy --workspace --all-targets --locked --features semantic -- -D warnings
 
   build:
     name: Build ${{ matrix.target }}
@@ -107,14 +108,14 @@ jobs:
           TMPDIR=$(python3 -c 'import os, tempfile; print(os.path.realpath(tempfile.gettempdir()))')
           export TMPDIR
           # Forking tests can briefly retain other tests' socket and lock FDs.
-          cargo +stable test --workspace --locked -- --test-threads=1
+          cargo +stable test --workspace --locked --features semantic -- --test-threads=1
       - name: Build release binary
         env:
           TARGET: ${{ matrix.target }}
           BINARY: ${{ matrix.binary }}
           VERSION: ${{ needs.validate.outputs.version }}
         run: |
-          cargo +stable build -p agent-memory --release --locked --target "$TARGET"
+          cargo +stable build -p agent-memory --release --locked --features semantic --target "$TARGET"
           actual=$("target/$TARGET/release/$BINARY" --version)
           test "$actual" = "agent-memory $VERSION"
       - name: Package binary and checksum

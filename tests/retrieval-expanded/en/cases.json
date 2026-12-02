@@ -1,0 +1,616 @@
+[
+  {
+    "id": "en-key-rollover-direct",
+    "mode": "search",
+    "query": "signing key overlap after rotation",
+    "relevant": [
+      "key-rollover.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The key-rollover policy directly covers this terminology."
+  },
+  {
+    "id": "en-key-rollover-paraphrase",
+    "mode": "search",
+    "query": "how long can an existing client keep proving its identity with the superseded credential",
+    "relevant": [
+      "key-rollover.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "Answering in ordinary language requires the key-rollover policy."
+  },
+  {
+    "id": "en-key-rollover-cross",
+    "mode": "search",
+    "query": "Как долго после замены ключа проверки подписи действует прежний ключ",
+    "relevant": [
+      "key-rollover.md"
+    ],
+    "forbidden": [],
+    "category": "ru-to-en",
+    "rationale": "The answer is in the key-rollover policy written in the other language."
+  },
+  {
+    "id": "en-key-rollover-symbol",
+    "mode": "search",
+    "query": "RotateClientSigningKey",
+    "relevant": [
+      "key-rollover.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "Only the key-rollover policy names this implementation symbol."
+  },
+  {
+    "id": "en-key-rollover-file",
+    "mode": "search",
+    "query": "src/auth/client_key_rollover.rs",
+    "relevant": [
+      "key-rollover.md"
+    ],
+    "forbidden": [],
+    "category": "exact-file",
+    "rationale": "Only the key-rollover policy names this implementation path.",
+    "literal": true
+  },
+  {
+    "id": "en-session-revocation-direct",
+    "mode": "search",
+    "query": "refresh credential replay browser sessions",
+    "relevant": [
+      "session-revocation.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The session-revocation policy directly covers this terminology."
+  },
+  {
+    "id": "en-session-revocation-paraphrase",
+    "mode": "search",
+    "query": "what gets signed out when a previously used renewal credential is presented again",
+    "relevant": [
+      "session-revocation.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "Answering in ordinary language requires the session-revocation policy."
+  },
+  {
+    "id": "en-session-revocation-cross",
+    "mode": "search",
+    "query": "Какие сеансы браузера закрываются при повторном предъявлении обменянного ключа обновления",
+    "relevant": [
+      "session-revocation.md"
+    ],
+    "forbidden": [],
+    "category": "ru-to-en",
+    "rationale": "The answer is in the session-revocation policy written in the other language."
+  },
+  {
+    "id": "en-session-revocation-symbol",
+    "mode": "search",
+    "query": "RevokeSessionFamily",
+    "relevant": [
+      "session-revocation.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "Only the session-revocation policy names this implementation symbol."
+  },
+  {
+    "id": "en-session-revocation-file",
+    "mode": "search",
+    "query": "src/auth/revoke_session_family.rs",
+    "relevant": [
+      "session-revocation.md"
+    ],
+    "forbidden": [],
+    "category": "exact-file",
+    "rationale": "Only the session-revocation policy names this implementation path.",
+    "literal": true
+  },
+  {
+    "id": "en-recovery-code-direct",
+    "mode": "search",
+    "query": "consume emergency login code",
+    "relevant": [
+      "recovery-code.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The recovery-code policy directly covers this terminology."
+  },
+  {
+    "id": "en-recovery-code-paraphrase",
+    "mode": "search",
+    "query": "can a spare sign-in code from an earlier batch still unlock my account",
+    "relevant": [
+      "recovery-code.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "Answering in ordinary language requires the recovery-code policy."
+  },
+  {
+    "id": "en-recovery-code-cross",
+    "mode": "search",
+    "query": "Можно ли войти с резервным кодом из предыдущей партии после выпуска новых кодов",
+    "relevant": [
+      "recovery-code.md"
+    ],
+    "forbidden": [],
+    "category": "ru-to-en",
+    "rationale": "The answer is in the recovery-code policy written in the other language."
+  },
+  {
+    "id": "en-recovery-code-symbol",
+    "mode": "search",
+    "query": "ConsumeRecoveryCode",
+    "relevant": [
+      "recovery-code.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "Only the recovery-code policy names this implementation symbol."
+  },
+  {
+    "id": "en-recovery-code-file",
+    "mode": "search",
+    "query": "src/auth/recovery_code.rs",
+    "relevant": [
+      "recovery-code.md"
+    ],
+    "forbidden": [],
+    "category": "exact-file",
+    "rationale": "Only the recovery-code policy names this implementation path.",
+    "literal": true
+  },
+  {
+    "id": "en-transaction-replay-direct",
+    "mode": "search",
+    "query": "charge receipt same operation key",
+    "relevant": [
+      "transaction-replay.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The transaction-replay policy directly covers this terminology."
+  },
+  {
+    "id": "en-transaction-replay-paraphrase",
+    "mode": "search",
+    "query": "how can a shop recover the result of a timed-out sale without collecting twice",
+    "relevant": [
+      "transaction-replay.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "Answering in ordinary language requires the transaction-replay policy."
+  },
+  {
+    "id": "en-transaction-replay-cross",
+    "mode": "search",
+    "query": "Как продавцу получить чек после тайм-аута оплаты без повторного списания",
+    "relevant": [
+      "transaction-replay.md"
+    ],
+    "forbidden": [],
+    "category": "ru-to-en",
+    "rationale": "The answer is in the transaction-replay policy written in the other language."
+  },
+  {
+    "id": "en-transaction-replay-symbol",
+    "mode": "search",
+    "query": "ReplayChargeReceipt",
+    "relevant": [
+      "transaction-replay.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "Only the transaction-replay policy names this implementation symbol."
+  },
+  {
+    "id": "en-transaction-replay-file",
+    "mode": "search",
+    "query": "src/billing/replay_charge.rs",
+    "relevant": [
+      "transaction-replay.md"
+    ],
+    "forbidden": [],
+    "category": "exact-file",
+    "rationale": "Only the transaction-replay policy names this implementation path.",
+    "literal": true
+  },
+  {
+    "id": "en-invoice-rounding-direct",
+    "mode": "search",
+    "query": "invoice total rounded cents",
+    "relevant": [
+      "invoice-rounding.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The invoice-rounding policy directly covers this terminology."
+  },
+  {
+    "id": "en-invoice-rounding-paraphrase",
+    "mode": "search",
+    "query": "at what point does a bill lose the fractional cents produced by individual items",
+    "relevant": [
+      "invoice-rounding.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "Answering in ordinary language requires the invoice-rounding policy."
+  },
+  {
+    "id": "en-invoice-rounding-cross",
+    "mode": "search",
+    "query": "Когда в счёте округляют дробные копейки, получившиеся по отдельным позициям",
+    "relevant": [
+      "invoice-rounding.md"
+    ],
+    "forbidden": [],
+    "category": "ru-to-en",
+    "rationale": "The answer is in the invoice-rounding policy written in the other language."
+  },
+  {
+    "id": "en-invoice-rounding-symbol",
+    "mode": "search",
+    "query": "RoundInvoiceTotal",
+    "relevant": [
+      "invoice-rounding.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "Only the invoice-rounding policy names this implementation symbol."
+  },
+  {
+    "id": "en-invoice-rounding-file",
+    "mode": "search",
+    "query": "src/billing/round_invoice.rs",
+    "relevant": [
+      "invoice-rounding.md"
+    ],
+    "forbidden": [],
+    "category": "exact-file",
+    "rationale": "Only the invoice-rounding policy names this implementation path.",
+    "literal": true
+  },
+  {
+    "id": "en-refund-authority-direct",
+    "mode": "search",
+    "query": "refund independent billing manager",
+    "relevant": [
+      "refund-authority.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The refund-authority policy directly covers this terminology."
+  },
+  {
+    "id": "en-refund-authority-paraphrase",
+    "mode": "search",
+    "query": "who must countersign if someone wants to return a large sum to a customer",
+    "relevant": [
+      "refund-authority.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "Answering in ordinary language requires the refund-authority policy."
+  },
+  {
+    "id": "en-refund-authority-cross",
+    "mode": "search",
+    "query": "Кто должен согласовать крупный возврат денег покупателю",
+    "relevant": [
+      "refund-authority.md"
+    ],
+    "forbidden": [],
+    "category": "ru-to-en",
+    "rationale": "The answer is in the refund-authority policy written in the other language."
+  },
+  {
+    "id": "en-refund-authority-symbol",
+    "mode": "search",
+    "query": "ApproveManualRefund",
+    "relevant": [
+      "refund-authority.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "Only the refund-authority policy names this implementation symbol."
+  },
+  {
+    "id": "en-refund-authority-file",
+    "mode": "search",
+    "query": "src/billing/approve_refund.rs",
+    "relevant": [
+      "refund-authority.md"
+    ],
+    "forbidden": [],
+    "category": "exact-file",
+    "rationale": "Only the refund-authority policy names this implementation path.",
+    "literal": true
+  },
+  {
+    "id": "en-archive-retention-direct",
+    "mode": "search",
+    "query": "calendar month snapshot two years",
+    "relevant": [
+      "archive-retention.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The archive-retention policy directly covers this terminology."
+  },
+  {
+    "id": "en-archive-retention-paraphrase",
+    "mode": "search",
+    "query": "how long should we keep the opening backup of a month after ordinary daily copies expire",
+    "relevant": [
+      "archive-retention.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "Answering in ordinary language requires the archive-retention policy."
+  },
+  {
+    "id": "en-archive-retention-cross",
+    "mode": "search",
+    "query": "Сколько времени хранится первый снимок месяца после истечения общего срока для копий",
+    "relevant": [
+      "archive-retention.md"
+    ],
+    "forbidden": [],
+    "category": "ru-to-en",
+    "rationale": "The answer is in the archive-retention policy written in the other language."
+  },
+  {
+    "id": "en-archive-retention-symbol",
+    "mode": "search",
+    "query": "RetainOpeningSnapshot",
+    "relevant": [
+      "archive-retention.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "Only the archive-retention policy names this implementation symbol."
+  },
+  {
+    "id": "en-archive-retention-file",
+    "mode": "search",
+    "query": "src/storage/monthly_snapshot.rs",
+    "relevant": [
+      "archive-retention.md"
+    ],
+    "forbidden": [],
+    "category": "exact-file",
+    "rationale": "Only the archive-retention policy names this implementation path.",
+    "literal": true
+  },
+  {
+    "id": "en-archive-restore-direct",
+    "mode": "search",
+    "query": "restore manifest verify staging",
+    "relevant": [
+      "archive-restore.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The archive-restore policy directly covers this terminology."
+  },
+  {
+    "id": "en-archive-restore-paraphrase",
+    "mode": "search",
+    "query": "how do we avoid replacing live files with an archive built for a different version",
+    "relevant": [
+      "archive-restore.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "Answering in ordinary language requires the archive-restore policy."
+  },
+  {
+    "id": "en-archive-restore-cross",
+    "mode": "search",
+    "query": "Как не заменить рабочие файлы архивом, созданным для другой версии",
+    "relevant": [
+      "archive-restore.md"
+    ],
+    "forbidden": [],
+    "category": "ru-to-en",
+    "rationale": "The answer is in the archive-restore policy written in the other language."
+  },
+  {
+    "id": "en-archive-restore-symbol",
+    "mode": "search",
+    "query": "ValidateRestoreManifest",
+    "relevant": [
+      "archive-restore.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "Only the archive-restore policy names this implementation symbol."
+  },
+  {
+    "id": "en-archive-restore-file",
+    "mode": "search",
+    "query": "src/storage/restore_manifest.rs",
+    "relevant": [
+      "archive-restore.md"
+    ],
+    "forbidden": [],
+    "category": "exact-file",
+    "rationale": "Only the archive-restore policy names this implementation path.",
+    "literal": true
+  },
+  {
+    "id": "en-log-redaction-direct",
+    "mode": "search",
+    "query": "delivery logs phone last four digits",
+    "relevant": [
+      "log-redaction.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The log-redaction policy directly covers this terminology."
+  },
+  {
+    "id": "en-log-redaction-paraphrase",
+    "mode": "search",
+    "query": "how much of a customer's contact number can an operator recover from an event trace",
+    "relevant": [
+      "log-redaction.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "Answering in ordinary language requires the log-redaction policy."
+  },
+  {
+    "id": "en-log-redaction-cross",
+    "mode": "search",
+    "query": "Какую часть номера получателя разрешено видеть в журнале доставки",
+    "relevant": [
+      "log-redaction.md"
+    ],
+    "forbidden": [],
+    "category": "ru-to-en",
+    "rationale": "The answer is in the log-redaction policy written in the other language."
+  },
+  {
+    "id": "en-log-redaction-symbol",
+    "mode": "search",
+    "query": "MaskRecipientPhone",
+    "relevant": [
+      "log-redaction.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "Only the log-redaction policy names this implementation symbol."
+  },
+  {
+    "id": "en-log-redaction-file",
+    "mode": "search",
+    "query": "src/delivery/mask_recipient.rs",
+    "relevant": [
+      "log-redaction.md"
+    ],
+    "forbidden": [],
+    "category": "exact-file",
+    "rationale": "Only the log-redaction policy names this implementation path.",
+    "literal": true
+  },
+  {
+    "id": "en-dead-letter-replay-direct",
+    "mode": "search",
+    "query": "replay failed delivery original ID",
+    "relevant": [
+      "dead-letter-replay.md"
+    ],
+    "forbidden": [],
+    "category": "direct",
+    "rationale": "The dead-letter-replay policy directly covers this terminology."
+  },
+  {
+    "id": "en-dead-letter-replay-paraphrase",
+    "mode": "search",
+    "query": "what must be written down before sending a quarantined message again",
+    "relevant": [
+      "dead-letter-replay.md"
+    ],
+    "forbidden": [],
+    "category": "paraphrase",
+    "rationale": "Answering in ordinary language requires the dead-letter-replay policy."
+  },
+  {
+    "id": "en-dead-letter-replay-cross",
+    "mode": "search",
+    "query": "Что оператор должен зафиксировать перед повторной отправкой сообщения из очереди ошибок",
+    "relevant": [
+      "dead-letter-replay.md"
+    ],
+    "forbidden": [],
+    "category": "ru-to-en",
+    "rationale": "The answer is in the dead-letter-replay policy written in the other language."
+  },
+  {
+    "id": "en-dead-letter-replay-symbol",
+    "mode": "search",
+    "query": "ReplayDeadLetterMessage",
+    "relevant": [
+      "dead-letter-replay.md"
+    ],
+    "forbidden": [],
+    "category": "exact-symbol",
+    "rationale": "Only the dead-letter-replay policy names this implementation symbol."
+  },
+  {
+    "id": "en-dead-letter-replay-file",
+    "mode": "search",
+    "query": "src/delivery/dead_letter_replay.rs",
+    "relevant": [
+      "dead-letter-replay.md"
+    ],
+    "forbidden": [],
+    "category": "exact-file",
+    "rationale": "Only the dead-letter-replay policy names this implementation path.",
+    "literal": true
+  },
+  {
+    "id": "en-negative-vip-league",
+    "mode": "search",
+    "query": "What is the minimum roster size for a volleyball tournament",
+    "relevant": [],
+    "forbidden": [],
+    "category": "negative",
+    "rationale": "No corpus policy covers sports competition."
+  },
+  {
+    "id": "en-negative-soil-rain",
+    "mode": "search",
+    "query": "how often should sandy soil be watered during a dry spell",
+    "relevant": [],
+    "forbidden": [],
+    "category": "negative",
+    "rationale": "No corpus policy covers garden care."
+  },
+  {
+    "id": "en-negative-charge-inverter",
+    "mode": "search",
+    "query": "does an electric vehicle charger inverter use a ceramic fuse",
+    "relevant": [],
+    "forbidden": [],
+    "category": "negative",
+    "rationale": "No corpus policy covers hardware repair despite charge vocabulary."
+  },
+  {
+    "id": "en-negative-family-snapshot",
+    "mode": "search",
+    "query": "how can I frame a family snapshot without damaging the print",
+    "relevant": [],
+    "forbidden": [],
+    "category": "negative",
+    "rationale": "No corpus policy covers photography despite family and snapshot overlap."
+  },
+  {
+    "id": "en-negative-certificate-legal",
+    "mode": "search",
+    "query": "what form is needed to correct a birth certificate",
+    "relevant": [],
+    "forbidden": [],
+    "category": "negative",
+    "rationale": "No corpus policy covers civil records despite credential-adjacent terms."
+  },
+  {
+    "id": "en-negative-volcano",
+    "mode": "search",
+    "query": "Which mineral settles first in rapidly cooled lava",
+    "relevant": [],
+    "forbidden": [],
+    "category": "negative",
+    "rationale": "No corpus policy covers geology."
+  }
+]

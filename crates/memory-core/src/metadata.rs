@@ -566,6 +566,49 @@ impl ReadMetadata {
     }
 }
 
+pub(crate) fn note_parts(content: &str) -> Result<(serde_yaml_ng::Mapping, &str)> {
+    if let Some((yaml, offset)) = frontmatter(content)? {
+        let fields = if yaml.trim().is_empty() {
+            serde_yaml_ng::Mapping::new()
+        } else {
+            serde_yaml_ng::from_str(yaml).context("frontmatter must be a mapping")?
+        };
+        Ok((fields, &content[offset..]))
+    } else {
+        Ok((
+            serde_yaml_ng::Mapping::new(),
+            content.strip_prefix('\u{feff}').unwrap_or(content),
+        ))
+    }
+}
+
+pub(crate) fn render_note(
+    fields: &serde_yaml_ng::Mapping,
+    body: &str,
+    style: &str,
+) -> Result<String> {
+    let preamble = style.strip_prefix('\u{feff}').unwrap_or(style);
+    let newline = if preamble.starts_with("---\r\n")
+        || (!preamble.starts_with("---\n") && preamble.contains("\r\n"))
+    {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let yaml = serde_yaml_ng::to_string(fields)?;
+    let yaml = if newline == "\r\n" {
+        yaml.replace('\n', newline)
+    } else {
+        yaml
+    };
+    let bom = if style.starts_with('\u{feff}') {
+        "\u{feff}"
+    } else {
+        ""
+    };
+    Ok(format!("{bom}---{newline}{yaml}---{newline}{body}"))
+}
+
 /// Explicitly normalize note metadata for an application-managed write.
 /// Low-level writes, restores and rename repairs deliberately do not call this.
 /// Unknown YAML values and the Markdown body are preserved; YAML formatting may change.
@@ -576,29 +619,7 @@ pub fn prepare_note_metadata(content: &str, existing: Option<&str>, today: &str)
     if existing == Some(content) {
         return Ok(content.to_owned());
     }
-
-    fn parts(content: &str) -> Result<(serde_yaml_ng::Mapping, &str)> {
-        if let Some((yaml, offset)) = frontmatter(content)? {
-            let value: serde_yaml_ng::Value = if yaml.trim().is_empty() {
-                serde_yaml_ng::Value::Mapping(Default::default())
-            } else {
-                serde_yaml_ng::from_str(yaml)?
-            };
-            Ok((
-                value
-                    .as_mapping()
-                    .context("frontmatter must be a mapping")?
-                    .clone(),
-                &content[offset..],
-            ))
-        } else {
-            Ok((
-                Default::default(),
-                content.strip_prefix('\u{feff}').unwrap_or(content),
-            ))
-        }
-    }
-    let (mut fields, body) = parts(content)?;
+    let (mut fields, body) = note_parts(content)?;
     let created_key = serde_yaml_ng::Value::String("created".into());
     let updated_key = serde_yaml_ng::Value::String("updated".into());
     if let Some(created) = old_metadata.as_ref().and_then(|m| m.created.as_ref()) {
@@ -616,7 +637,7 @@ pub fn prepare_note_metadata(content: &str, existing: Option<&str>, today: &str)
     }
 
     if let Some(existing) = existing {
-        let (mut previous, previous_body) = parts(existing)?;
+        let (mut previous, previous_body) = note_parts(existing)?;
         let mut substantive = fields.clone();
         substantive.remove(&updated_key);
         previous.remove(&updated_key);
@@ -635,26 +656,7 @@ pub fn prepare_note_metadata(content: &str, existing: Option<&str>, today: &str)
             fields.insert(updated_key, serde_yaml_ng::Value::String(today.into()));
         }
     }
-    let newline = if content.starts_with("---\r\n")
-        || content.starts_with("\u{feff}---\r\n")
-        || (!content.starts_with("---\n") && content.contains("\r\n"))
-    {
-        "\r\n"
-    } else {
-        "\n"
-    };
-    let yaml = serde_yaml_ng::to_string(&fields)?;
-    let yaml = if newline == "\r\n" {
-        yaml.replace('\n', newline)
-    } else {
-        yaml
-    };
-    let bom = if content.starts_with('\u{feff}') {
-        "\u{feff}"
-    } else {
-        ""
-    };
-    let result = format!("{bom}---{newline}{yaml}---{newline}{body}");
+    let result = render_note(&fields, body, content)?;
     parse_metadata(&result)
         .context("stamped metadata is inconsistent; provide explicit compatible dates")?;
     Ok(result)

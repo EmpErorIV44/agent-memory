@@ -11,7 +11,10 @@ mod git_status;
 mod git_sync;
 mod health;
 mod mcp;
+mod model_install;
 mod review;
+mod semantic;
+mod semantic_diagnostics;
 
 use std::path::PathBuf;
 
@@ -31,6 +34,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Install and inspect a local semantic model.
+    Model {
+        #[command(subcommand)]
+        command: ModelCommand,
+    },
     /// Flag Markdown for review and record review outcomes.
     Review {
         #[command(subcommand)]
@@ -108,6 +116,15 @@ enum Command {
         /// Return the unchanged context and diagnostics outside its byte budget.
         #[arg(long)]
         explain: bool,
+        /// Local lexical retrieval or hybrid retrieval with --model-dir.
+        #[arg(long, value_enum, default_value = "lexical")]
+        mode: review::ContextMode,
+        /// Maximum relation hops in either direction (0..3).
+        #[arg(long, default_value_t = 1)]
+        relation_depth: usize,
+        /// Owner-provided local embedding model directory for hybrid retrieval.
+        #[arg(long)]
+        model_dir: Option<PathBuf>,
         /// Owner-configured local Git evidence mapping, PROJECT:ALIAS=PATH.
         #[arg(long)]
         evidence_repository: Vec<String>,
@@ -117,6 +134,9 @@ enum Command {
     Contradictions {
         #[arg(long)]
         project: String,
+        /// Analyze selected claims using the owner-configured local Ollama model.
+        #[arg(long)]
+        semantic_task: Option<String>,
     },
     /// Create or verify a portable owner backup of registered memory sources.
     Backup {
@@ -254,6 +274,9 @@ enum Command {
         /// Authorize local Git evidence access: PROJECT:ALIAS=PATH (repeatable).
         #[arg(long)]
         evidence_repository: Vec<String>,
+        /// Enable local semantic/hybrid search with owner-provided multilingual E5-small model files.
+        #[arg(long)]
+        semantic_model_dir: Option<PathBuf>,
     },
     /// Commit and push visible Markdown in an explicitly writable Git source.
     GitSync {
@@ -324,9 +347,12 @@ enum Command {
         /// Treat the entire query as a literal token phrase; operators become ordinary text.
         #[arg(long)]
         literal: bool,
-        /// Query interpretation: FTS expression or ordinary words.
-        #[arg(long, default_value = "fts", value_parser = ["fts", "natural"])]
+        /// Query interpretation: FTS, natural words, or opt-in local E5 semantic/hybrid.
+        #[arg(long, default_value = "fts", value_parser = ["fts", "natural", "semantic", "hybrid"])]
         mode: String,
+        /// Owner-provided multilingual E5-small model directory for semantic/hybrid mode.
+        #[arg(long)]
+        model_dir: Option<PathBuf>,
         /// Minimum normalized document word coverage (0..=1); requires natural mode.
         #[arg(long)]
         min_coverage: Option<f64>,
@@ -340,6 +366,25 @@ enum Command {
         #[arg(long, conflicts_with = "paths_only")]
         explain: bool,
         query: String,
+    },
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum ModelName {
+    #[value(name = "e5-small")]
+    E5Small,
+}
+
+#[derive(Subcommand)]
+enum ModelCommand {
+    /// Download and install a verified model and local CPU runtime.
+    Install { name: ModelName },
+    /// Verify locally installed files without contacting the network.
+    Status {
+        name: ModelName,
+        /// Also run local inference to check runtime compatibility.
+        #[arg(long)]
+        probe: bool,
     },
 }
 
@@ -481,6 +526,19 @@ enum ConfigCommand {
 
 #[derive(Subcommand)]
 enum MemoryCommand {
+    /// Create or update a structured knowledge note from a JSON edit.
+    WriteKnowledge {
+        #[arg(long)]
+        project: String,
+        #[arg(long)]
+        source_id: i64,
+        #[arg(long)]
+        path: String,
+        #[arg(long)]
+        edit_file: PathBuf,
+        #[arg(long)]
+        expected_hash: Option<String>,
+    },
     Changes {
         #[arg(long)]
         project: String,
@@ -577,6 +635,25 @@ enum SourceCommand {
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
+    if let Command::Model { command } = &cli.command {
+        let status = match command {
+            ModelCommand::Install {
+                name: ModelName::E5Small,
+            } => model_install::install()?,
+            ModelCommand::Status {
+                name: ModelName::E5Small,
+                probe,
+            } => {
+                if *probe {
+                    model_install::status_with_probe()?
+                } else {
+                    model_install::status()?
+                }
+            }
+        };
+        println!("{}", serde_json::to_string_pretty(&status)?);
+        return Ok(());
+    }
     // Verification and restore must work even when the original index is gone.
     if let Command::Backup { command } = &cli.command {
         let report = match command {
@@ -657,6 +734,7 @@ async fn main() -> Result<()> {
         git_sync_after_write,
         git_sync_interval_secs,
         evidence_repository,
+        semantic_model_dir,
     } = cli.command
     {
         return mcp::run(
@@ -673,7 +751,10 @@ async fn main() -> Result<()> {
                 interval_secs: git_sync_interval_secs,
             },
             evidence_repository,
-            response_format,
+            mcp::RuntimeOptions {
+                response_format,
+                semantic_model_dir,
+            },
         )
         .await;
     }
@@ -813,31 +894,51 @@ async fn main() -> Result<()> {
             task,
             max_tokens,
             explain,
+            mode,
+            relation_depth,
+            model_dir,
             evidence_repository,
         } => {
+            let options = memory_sqlite::ContextOptions {
+                max_tokens,
+                explain,
+                relation_depth,
+                hybrid_hits: None,
+            };
+            options.validate(&task)?;
             let repositories = git_evidence::Repositories::new(
                 evidence_repository,
                 &std::collections::HashSet::from([project.clone()]),
             )?;
+            let provider = match mode {
+                review::ContextMode::Lexical => None,
+                review::ContextMode::Hybrid => {
+                    Some(semantic::SemanticProvider::load(model_dir.as_deref())?)
+                }
+            };
             store.index(&project)?;
             println!(
                 "{}",
                 serde_json::to_string(&review::context(
-                    &store,
+                    &mut store,
                     &repositories,
                     &project,
                     &task,
-                    max_tokens,
-                    explain
+                    options,
+                    provider.as_ref(),
                 )?)?
             );
         }
-        Command::Contradictions { project } => {
+        Command::Contradictions {
+            project,
+            semantic_task,
+        } => {
             store.index(&project)?;
-            println!(
-                "{}",
-                serde_json::to_string_pretty(&store.contradiction_diagnostics(&project)?)?
-            );
+            let report = match semantic_task {
+                Some(task) => semantic_diagnostics::run(&store, &project, &task)?,
+                None => store.contradiction_diagnostics(&project)?,
+            };
+            println!("{}", serde_json::to_string_pretty(&report)?);
         }
         Command::Backup { .. } | Command::Restore { .. } => unreachable!(),
         Command::Daemon { .. } => unreachable!(),
@@ -1024,7 +1125,7 @@ async fn main() -> Result<()> {
                 )?
             );
         }
-        Command::Mcp { .. } => unreachable!(),
+        Command::Mcp { .. } | Command::Model { .. } => unreachable!(),
         Command::GitSync { project, source_id } => {
             let source = store
                 .sources(&project)?
@@ -1050,6 +1151,27 @@ async fn main() -> Result<()> {
                 stats.unchanged,
                 stats.deleted
             );
+        }
+        Command::Memory {
+            command:
+                MemoryCommand::WriteKnowledge {
+                    project,
+                    source_id,
+                    path,
+                    edit_file,
+                    expected_hash,
+                },
+        } => {
+            let file = std::fs::File::open(&edit_file).context("open knowledge edit file")?;
+            let edit = serde_json::from_reader(file).context("parse knowledge edit JSON")?;
+            let result = store.write_knowledge(
+                &project,
+                source_id,
+                &path,
+                &edit,
+                expected_hash.as_deref(),
+            )?;
+            println!("{}", serde_json::to_string_pretty(&result)?);
         }
         Command::Memory {
             command: MemoryCommand::Changes { project, since },
@@ -1228,6 +1350,7 @@ async fn main() -> Result<()> {
             limit,
             literal,
             mode,
+            model_dir,
             min_coverage,
             json,
             paths_only,
@@ -1239,17 +1362,47 @@ async fn main() -> Result<()> {
             options.literal = literal;
             options.explain = explain;
             options.min_coverage = min_coverage;
-            options.mode = serde_json::from_value(serde_json::Value::String(mode))?;
-            if json || explain {
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(
-                        &store.search_report(&project, &query, &options)?
-                    )?
-                );
-                return Ok(());
-            }
-            let hits = store.search_filtered(&project, &query, &options)?;
+            let hits = match mode.as_str() {
+                "semantic" | "hybrid" => {
+                    let mode = if mode == "semantic" {
+                        semantic::SemanticMode::Semantic
+                    } else {
+                        semantic::SemanticMode::Hybrid
+                    };
+                    let provider = semantic::SemanticProvider::load(model_dir.as_deref())?;
+                    store.index(&project)?;
+                    let search = provider.search(
+                        &mut store,
+                        &project,
+                        &query,
+                        &options,
+                        mode,
+                        options.limit,
+                    )?;
+                    if json || explain {
+                        println!("{}", serde_json::to_string_pretty(&search)?);
+                        return Ok(());
+                    }
+                    search.hits
+                }
+                _ => {
+                    anyhow::ensure!(
+                        model_dir.is_none(),
+                        "--model-dir requires semantic/hybrid search"
+                    );
+                    options.mode = serde_json::from_value(serde_json::Value::String(mode))?;
+                    if json || explain {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(
+                                &store.search_report(&project, &query, &options)?
+                            )?
+                        );
+                        return Ok(());
+                    }
+                    store.search_filtered(&project, &query, &options)?
+                }
+            };
             if paths_only {
                 let mut seen = std::collections::HashSet::new();
                 for hit in hits {

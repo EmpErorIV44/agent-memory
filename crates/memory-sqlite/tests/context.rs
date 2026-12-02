@@ -1,5 +1,5 @@
 use anyhow::Result;
-use memory_sqlite::Store;
+use memory_sqlite::{ContextOptions, Store};
 use serde_json::{json, Value};
 use std::fs;
 
@@ -212,6 +212,176 @@ fn context_rechecks_source_permissions_and_skips_foreign_shared_memories() -> Re
         store.contradiction_diagnostics("demo")?["records"],
         json!([])
     );
+    Ok(())
+}
+
+#[test]
+fn hybrid_seeds_preserve_rank_and_expand_readable_active_relations_by_depth() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path().join("notes");
+    fs::create_dir(&root)?;
+    for (id, status, edges, body) in [
+        (
+            "seed",
+            "accepted",
+            json!([{"kind":"depends_on","target":"first"},{"kind":"depends_on","target":"retired"}]),
+            "vectorseed",
+        ),
+        ("other", "accepted", json!([]), "secondseed literalneedle"),
+        (
+            "first",
+            "accepted",
+            json!([{"kind":"depends_on","target":"seed"}]),
+            "intermediate",
+        ),
+        (
+            "second",
+            "implemented",
+            json!([{"kind":"relates_to","target":"first"}]),
+            "incoming edge",
+        ),
+        (
+            "third",
+            "accepted",
+            json!([{"kind":"relates_to","target":"second"}]),
+            "three hops",
+        ),
+        (
+            "retired",
+            "superseded",
+            json!([{"kind":"depends_on","target":"disconnected"}]),
+            "retired bridge",
+        ),
+        (
+            "disconnected",
+            "accepted",
+            json!([]),
+            "behind retired bridge",
+        ),
+    ] {
+        fs::write(
+            root.join(format!("{id}.md")),
+            note(id, "demo", "fact", status, edges, body),
+        )?;
+    }
+    let mut store = Store::open(&temp.path().join("db"))?;
+    store.create_project("demo")?;
+    store.add_source("demo", &root)?;
+    store.index("demo")?;
+
+    let mut hits = store.search("demo", "vectorseed")?;
+    assert_eq!(hits[0].path, "seed.md");
+    hits.extend(store.search("demo", "secondseed")?);
+    let options = |depth, explain, max_tokens| ContextOptions {
+        hybrid_hits: Some(hits.clone()),
+        relation_depth: depth,
+        explain,
+        max_tokens,
+    };
+    let mut review =
+        |_: &Store, _: i64, path: &str, _: &str, _: Option<&memory_sqlite::MemoryRecord>| {
+            Ok(if path == "second.md" {
+                vec![json!({"kind":"manual","reason":"check"})]
+            } else {
+                vec![]
+            })
+        };
+    let run = |depth, explain, max_tokens, review: &mut _| {
+        store.task_context_with_options(
+            "demo",
+            "literalneedle",
+            options(depth, explain, max_tokens),
+            review,
+        )
+    };
+    let report = run(3, false, 5000, &mut review)?;
+    assert_eq!(report["retrieval_mode"], "hybrid");
+    let entries = report["entries"].as_array().unwrap();
+    assert_eq!(
+        entries
+            .iter()
+            .map(|entry| entry["path"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["seed.md", "other.md", "first.md", "second.md", "third.md"]
+    );
+    assert_eq!(
+        (
+            entries[2]["relation_depth"].as_u64(),
+            entries[3]["relation_depth"].as_u64(),
+            entries[4]["relation_depth"].as_u64()
+        ),
+        (Some(1), Some(2), Some(3))
+    );
+    assert_eq!(entries[3]["review_warnings"][0]["kind"], "manual");
+    let explained = run(3, true, 5000, &mut review)?;
+    assert_eq!(explained["context"], report);
+    assert_eq!(
+        explained["explanation"]["candidates"][0]["task_match"]["hybrid_rank"],
+        1
+    );
+    assert_eq!(
+        run(0, false, 5000, &mut review)?["entries"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    let small = run(3, false, 512, &mut review)?;
+    assert!(serde_json::to_vec(&small)?.len() <= 512);
+    assert!(run(4, false, 5000, &mut review).is_err());
+    Ok(())
+}
+
+#[test]
+fn deeper_expansion_reports_fanout_limit_separately_from_response_budget() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path().join("notes");
+    fs::create_dir(&root)?;
+    fs::write(
+        root.join("seed.md"),
+        note(
+            "seed",
+            "demo",
+            "fact",
+            "accepted",
+            json!([]),
+            "uniqueanchor",
+        ),
+    )?;
+    for n in 0..51 {
+        let id = format!("relation-{n:02}");
+        fs::write(
+            root.join(format!("{id}.md")),
+            note(
+                &id,
+                "demo",
+                "fact",
+                "accepted",
+                json!([{"kind":"relates_to","target":"seed"}]),
+                "Related note",
+            ),
+        )?;
+    }
+    let mut store = Store::open(&temp.path().join("db"))?;
+    store.create_project("demo")?;
+    store.add_source("demo", &root)?;
+    store.index("demo")?;
+    let expanded = store.task_context_with_options(
+        "demo",
+        "uniqueanchor",
+        ContextOptions {
+            max_tokens: 32768,
+            relation_depth: 2,
+            ..ContextOptions::default()
+        },
+        &mut |_, _, _, _, _| Ok(vec![]),
+    )?;
+    assert_eq!(expanded["relation_truncated"], true);
+    assert_eq!(expanded["omitted_count"], 0);
+    assert_eq!(expanded["entries"].as_array().unwrap().len(), 51);
+    let one_hop = store.task_context("demo", "uniqueanchor", 32768)?;
+    assert_eq!(one_hop["entries"].as_array().unwrap().len(), 52);
+    assert!(one_hop.get("relation_truncated").is_none());
     Ok(())
 }
 
