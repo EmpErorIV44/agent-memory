@@ -1,11 +1,11 @@
 use anyhow::{bail, ensure, Context, Result};
 use cap_std::{
     ambient_authority,
-    fs::{Dir, OpenOptions},
+    fs::{Dir, File, Metadata, OpenOptions},
 };
 use sha2::{Digest, Sha256};
 use std::{
-    io::{ErrorKind, Write},
+    io::{ErrorKind, Read, Write},
     path::{Component, Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -95,11 +95,54 @@ fn reject_symlinks(directory: &Dir, path: &str) -> Result<()> {
 /// Read a complete UTF-8 document for a subsequent compare-and-update operation.
 pub fn read_markdown(root: &Path, path: &str) -> Result<String> {
     validate_path(path)?;
-    let directory = open_root(root)?;
-    reject_symlinks(&directory, path)?;
-    directory
-        .read_to_string(path)
-        .context("read full Markdown document")
+    let mut directory = open_root(root)?;
+    let path = Path::new(path);
+    for component in path.parent().context("missing parent path")?.components() {
+        let anchor = directory.into_std_file();
+        directory = Dir::from_std_file(cap_primitives::fs::open_dir_nofollow(
+            &anchor,
+            Path::new(component.as_os_str()),
+        )?);
+    }
+    let name = path.file_name().context("missing file name")?;
+    let (mut file, _) = open_regular_file(&directory, Path::new(name))?;
+    let mut content = String::new();
+    file.read_to_string(&mut content)
+        .context("read full Markdown document")?;
+    Ok(content)
+}
+
+pub(crate) fn open_regular_file(directory: &Dir, name: &Path) -> Result<(File, Metadata)> {
+    let anchor = directory.try_clone()?.into_std_file();
+    let mut options = cap_primitives::fs::OpenOptions::new();
+    options
+        .read(true)
+        ._cap_fs_ext_follow(cap_primitives::fs::FollowSymlinks::No);
+    // Opening a FIFO substituted after a directory scan must not block the reader.
+    #[cfg(unix)]
+    options._cap_fs_ext_nonblock(true);
+    let file = File::from_std(cap_primitives::fs::open(&anchor, name, &options)?);
+    let metadata = file.metadata()?;
+    ensure!(metadata.is_file(), "Markdown source is not a regular file");
+    Ok((file, metadata))
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn indexed_file_replaced_by_a_symlink_is_rejected_at_open() -> Result<()> {
+    let source = tempfile::tempdir()?;
+    let root = source.path().canonicalize()?;
+    let note = root.join("note.md");
+    std::fs::write(&note, "# Note")?;
+    std::fs::write(root.join("other.md"), "# Other")?;
+
+    let directory = open_root(&root)?;
+    let name = Path::new("note.md");
+    assert!(directory.symlink_metadata(name)?.is_file());
+    std::fs::remove_file(&note)?;
+    std::os::unix::fs::symlink("other.md", &note)?;
+    assert!(open_regular_file(&directory, name).is_err());
+    Ok(())
 }
 
 struct TemporaryFile<'a> {

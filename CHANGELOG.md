@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.8.1
+
+- Update `serde_json` to 1.0.157 to address RUSTSEC-2026-0649,
+  RUSTSEC-2026-0650, and RUSTSEC-2026-0659.
+- Open Markdown files without following symbolic links during direct reads
+  and indexing, preventing link substitution between inspection and open.
+
 ## 0.8.0
 
 - Install the pinned local E5 model and supported CPU runtime on demand with

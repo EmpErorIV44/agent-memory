@@ -114,12 +114,8 @@ fn visit(
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
         {
-            // Resolve from the pinned directory capability, never from an ambient pathname.
-            let mut file = directory
-                .open(&name)
+            let (mut file, metadata) = write::open_regular_file(directory, Path::new(&name))
                 .with_context(|| format!("read {}", path.display()))?;
-            let metadata = file.metadata()?;
-            anyhow::ensure!(metadata.is_file(), "Markdown source is not a regular file");
             let mut bytes = Vec::new();
             file.read_to_end(&mut bytes)?;
             let text = std::str::from_utf8(&bytes)
