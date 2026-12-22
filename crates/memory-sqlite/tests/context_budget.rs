@@ -278,3 +278,44 @@ fn distinct_normalized_task_coverage_beats_repetition_and_ties_are_stable() -> R
     assert_eq!(report, store.task_context("budget", task, 16000)?);
     Ok(())
 }
+
+#[test]
+fn omitted_constraints_name_ids_and_supply_a_working_minimum_retry() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path().join("notes");
+    fs::create_dir(&root)?;
+    for (id, kind) in [
+        ("a", "constraint"),
+        ("b", "constraint"),
+        ("c", "implementation"),
+    ] {
+        fs::write(
+            root.join(format!("{id}.md")),
+            note(
+                id,
+                "demo",
+                kind,
+                "accepted",
+                "Безопасность",
+                "Контрольная точка",
+            ),
+        )?;
+    }
+    let mut store = Store::open(&temp.path().join("db"))?;
+    store.create_project("demo")?;
+    store.add_source("demo", &root)?;
+    store.index("demo")?;
+    let context = |bytes| store.task_context("demo", "Контрольная точка", bytes);
+    let first = context(512)?;
+    assert_budget(&first, 512)?;
+    assert_eq!(first["used_bytes"], first["estimated_tokens"]);
+    assert_eq!(first["max_bytes"], 512);
+    assert_eq!(first["omitted_accepted_constraints"], 2);
+    assert_eq!(first["omitted_constraint_ids"], json!(["a", "b"]));
+    let retry = first["minimum_constraint_bytes"].as_u64().unwrap() as usize;
+    let complete = context(retry)?;
+    assert_budget(&complete, retry)?;
+    assert_eq!(complete["omitted_accepted_constraints"], 0);
+    assert_ne!(context(retry - 1)?["omitted_accepted_constraints"], 0);
+    Ok(())
+}

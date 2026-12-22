@@ -232,6 +232,44 @@ impl SourceWriter {
             .map(|bytes| crate::content_hash(&bytes)))
     }
 
+    /// Archive and verify the live bytes under the source lock before unlinking.
+    /// A directory sync warning after unlink must not be reported as a failed deletion.
+    pub fn delete(
+        &self,
+        path: &str,
+        expected_hash: &str,
+    ) -> Result<(crate::Revision, Option<String>)> {
+        validate_path(path)?;
+        let mut parent = self.directory.try_clone()?;
+        let mut parts = path.split('/');
+        let name = parts.next_back().context("missing filename")?;
+        for part in parts {
+            parent = crate::history::child_directory(&parent, part, false)?
+                .context("delete parent disappeared")?;
+        }
+        let read = || crate::history::read_file(&parent, name, MAX_CONTENT_BYTES as u64);
+        let bytes = read()?;
+        ensure!(
+            crate::content_hash(&bytes) == expected_hash,
+            "delete conflict: document changed"
+        );
+        // Reject documents that cannot be restored by the create-only write pipeline.
+        Self::validate(path, std::str::from_utf8(&bytes)?, &WriteMode::Create)?;
+        let history = crate::history::History::open(&self.directory, path, true)?
+            .context("history unavailable")?;
+        history.recover(&self.directory)?;
+        let revision = history.baseline(&bytes)?;
+        ensure!(
+            read()? == bytes,
+            "delete conflict: document changed during archival"
+        );
+        parent.remove_file(name)?;
+        let warning = crate::history::sync_directory(&parent)
+            .err()
+            .map(|e| format!("{e:#}"));
+        Ok((revision, warning))
+    }
+
     pub fn write(&self, path: &str, content: &str, mode: WriteMode<'_>) -> Result<String> {
         self.write_inner(path, content, mode, || Ok(()), || Ok(()))
     }

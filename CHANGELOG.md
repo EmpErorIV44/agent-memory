@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.9.0
+
+- Suggest related notes before creation and support current-only, grouped search with archive overrides.
+- Preview and apply [note merges](docs/merge.md) with backlink repair and resumable batch publication.
+- Add [reversible deletion](docs/deletion.md) with separate permission and backlink checks.
+- Follow completed renames in revision history and support explicit byte budgets for task context.
+
 ## 0.8.1
 
 - Update `serde_json` to 1.0.157 to address RUSTSEC-2026-0649,

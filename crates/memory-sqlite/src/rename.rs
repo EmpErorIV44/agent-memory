@@ -92,7 +92,7 @@ fn destination_absent(root: &Path, to: &str) -> Result<()> {
     Ok(())
 }
 
-fn relative(origin: &str, target: &str) -> String {
+pub(crate) fn relative(origin: &str, target: &str) -> String {
     let base: Vec<_> = origin
         .rsplit_once('/')
         .map_or("", |(directory, _)| directory)
@@ -107,7 +107,7 @@ fn relative(origin: &str, target: &str) -> String {
         .join("/")
 }
 
-fn encode(path: &str) -> String {
+pub(crate) fn encode(path: &str) -> String {
     let mut result = String::new();
     for byte in path.bytes() {
         if byte.is_ascii_alphanumeric() || b"/._-~".contains(&byte) {
@@ -143,7 +143,7 @@ impl Store {
             .iter()
             .find(|document| document.path == from)
             .context("rename source not found")?;
-        let mut plan = RenamePlan { project:project.into(),source_id,from:from.into(),to:to.into(),manifest:Vec::new(),edits:Vec::new(),moved_content:String::new(),expected_hash:moving.content_hash.clone(),plan_hash:String::new(),warnings:vec!["Repairs are published individually; a failure can leave a partial result. History stays path-scoped; the destination starts a new history. Heading anchors are preserved but not validated.".into()] };
+        let mut plan = RenamePlan { project:project.into(),source_id,from:from.into(),to:to.into(),manifest:Vec::new(),edits:Vec::new(),moved_content:String::new(),expected_hash:moving.content_hash.clone(),plan_hash:String::new(),warnings:vec!["Repairs are published individually; a failure can leave a partial result. Snapshots stay path-scoped; use follow_renames after completion to see previous paths. Heading anchors are preserved but not validated.".into()] };
         for document in &documents {
             let content = memory_core::read_markdown(root, &document.path)?;
             ensure!(
@@ -264,7 +264,19 @@ impl Store {
             "rename conflict: source files changed; review a fresh preview"
         );
         destination_absent(&root, to)?;
+        // Sequence numbers distinguish reused paths even for identical content
+        // and multiple writes in the same millisecond. finish_move_markdown
+        // records a baseline when the source changed outside this service.
+        let prior = memory_core::list_revisions(&root, from)?;
+        let source_end = prior.len()
+            + usize::from(
+                prior
+                    .last()
+                    .is_none_or(|r| r.content_hash != plan.expected_hash),
+            );
+        let destination_start = memory_core::list_revisions(&root, to)?.len() + 1;
         let journal = RenameJournal {
+            boundaries: Some((source_end, destination_start)),
             version: 1,
             nonce: format!(
                 "{}-{}",
@@ -304,6 +316,14 @@ impl Store {
             operations.push(RenameOperation {
                 complete: memory_core::operation_complete(&root, &operation_id)?,
                 operation_id,
+                boundaries: journal.boundaries,
+                started_ms: journal
+                    .nonce
+                    .rsplit_once('-')
+                    .and_then(|(_, nanos)| nanos.parse::<u128>().ok())
+                    .and_then(|n| u64::try_from(n / 1_000_000).ok()),
+                source_hash: journal.plan.expected_hash,
+                destination_hash: memory_core::content_hash(journal.plan.moved_content.as_bytes()),
                 from: journal.plan.from,
                 to: journal.plan.to,
             });
@@ -466,6 +486,14 @@ pub struct RenameOperation {
     pub from: String,
     pub to: String,
     pub complete: bool,
+    #[serde(skip)]
+    pub(crate) boundaries: Option<(usize, usize)>,
+    #[serde(skip)]
+    pub(crate) started_ms: Option<u64>,
+    #[serde(skip)]
+    pub(crate) source_hash: String,
+    #[serde(skip)]
+    pub(crate) destination_hash: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -473,6 +501,8 @@ pub struct RenameOperation {
 struct RenameJournal {
     version: u32,
     nonce: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    boundaries: Option<(usize, usize)>,
     plan: RenamePlan,
 }
 
@@ -610,6 +640,10 @@ mod recovery_tests {
             let operations = store.rename_operations("demo", source)?;
             assert_eq!(operations.len(), 1);
             assert!(!operations[0].complete);
+            assert!(store
+                .revision_history("demo", source, "sub/new.md", true)?
+                .0
+                .is_empty());
             assert_ne!(source, 1);
             let id = &operations[0].operation_id;
             let result = store.rename_resume("demo", source, id)?;
@@ -626,7 +660,41 @@ mod recovery_tests {
                 revision_count
             );
             assert!(store.rename_operations("demo", source)?[0].complete);
+            let (previous, revisions) =
+                store.revision_history("demo", source, "sub/new.md", true)?;
+            assert_eq!(previous, ["old.md"]);
+            assert_eq!(revisions.len(), 2);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn legacy_journal_follows_only_the_renamed_revision() -> Result<()> {
+        let base = tempfile::tempdir()?;
+        let root = base.path().join("notes");
+        fs::create_dir(&root)?;
+        let mut store = Store::open(&base.path().join("db"))?;
+        store.create_project("demo")?;
+        let source = store.register_source("demo", &root, true)?;
+        store.write("demo", source, "a.md", "# Same", None)?;
+        let plan = store.rename_preview("demo", source, "a.md", "b.md")?;
+        let journal = RenameJournal {
+            version: 1,
+            nonce: format!(
+                "42-{}",
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)?
+                    .as_nanos()
+            ),
+            boundaries: None,
+            plan,
+        };
+        let id = memory_core::save_operation(&root, &serde_json::to_vec(&journal)?)?;
+        assert!(store.rename_resume("demo", source, &id)?.complete);
+        store.write("demo", source, "a.md", "# Same", None)?;
+        let (paths, revisions) = store.revision_history("demo", source, "b.md", true)?;
+        assert_eq!(paths, ["a.md"]);
+        assert_eq!(revisions.len(), 2);
         Ok(())
     }
 

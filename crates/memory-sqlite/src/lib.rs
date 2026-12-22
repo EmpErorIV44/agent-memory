@@ -9,6 +9,8 @@ mod changes;
 pub mod config;
 mod context;
 mod coordination;
+mod deletion;
+pub use deletion::{DeletePlan, DeleteResult};
 mod discovery;
 pub use discovery::{DocumentSelector, MemoryListOptions};
 mod index;
@@ -16,6 +18,7 @@ mod links;
 pub use changes::{Change, Changes};
 pub use links::{DocumentLinks, LinkDocument, LinkRecord};
 mod memories;
+mod merge;
 mod recall;
 mod registry;
 pub use recall::{RecallPlan, RecallRecord};
@@ -30,9 +33,12 @@ pub use memory_core::{Revision, RevisionDocument};
 pub use rename::{RenameEdit, RenameOperation, RenamePlan, RenameResult};
 pub use reviews::{ReviewDocument, ReviewDrift, ReviewMark, ReviewOutcome, ReviewResolution};
 pub use search_metadata::{SearchMode, SearchOptions};
-pub use semantic::{reciprocal_rank_fusion, HybridHit, SemanticCandidate, SemanticHit};
+pub use semantic::{
+    reciprocal_rank_fusion, reciprocal_rank_fusion_with_grouping, HybridHit, SemanticCandidate,
+    SemanticHit,
+};
 
-pub const SCHEMA_VERSION: i64 = 11;
+pub const SCHEMA_VERSION: i64 = 12;
 
 pub struct Store {
     connection: Connection,
@@ -88,6 +94,9 @@ pub struct IndexStats {
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct SearchHit {
+    pub title: String,
+    pub status: Option<String>,
+    pub memory_id: Option<String>,
     pub stable_id: Option<String>,
     pub chunk_id: i64,
     pub document_id: i64,
@@ -173,6 +182,10 @@ impl Store {
                 (
                     11,
                     include_str!("../../../migrations/011_manual_reviews.sql"),
+                ),
+                (
+                    12,
+                    include_str!("../../../migrations/012_search_defaults.sql"),
                 ),
             ] {
                 if current < target {
@@ -458,6 +471,10 @@ impl Store {
             &mut rejected,
         )?;
         let mut report = serde_json::json!({"hits": hits});
+        let replacements = self.search_replacements(project, query, options)?;
+        if !replacements.is_empty() {
+            report["replacements"] = serde_json::json!(replacements);
+        }
         if options.explain && options.min_coverage.is_some() {
             report["coverage_filter"] =
                 serde_json::json!({"min_coverage": options.min_coverage, "rejected": rejected});
@@ -473,9 +490,10 @@ impl Store {
     ) -> Result<Option<SearchHit>> {
         let project_id = self.project_id(project)?;
         Ok(self.connection.query_row(
-            "SELECT d.relative_path, c.heading, c.body, c.start_line, c.end_line, c.id, d.id, d.source_id, d.content_hash, d.stable_id FROM document_chunks c JOIN documents d ON d.id = c.document_id WHERE c.id = ?1 AND d.content_hash = ?2 AND EXISTS (SELECT 1 FROM project_sources ps WHERE ps.source_id = d.source_id AND ps.project_id = ?3 AND ps.can_read = 1)",
+            "SELECT d.relative_path, c.heading, c.body, c.start_line, c.end_line, c.id, d.id, d.source_id, d.content_hash, d.stable_id, d.title, m.status, m.memory_id FROM document_chunks c JOIN documents d ON d.id = c.document_id LEFT JOIN memories m ON m.document_id=d.id AND m.project_id=?3 WHERE c.id = ?1 AND d.content_hash = ?2 AND EXISTS (SELECT 1 FROM project_sources ps WHERE ps.source_id = d.source_id AND ps.project_id = ?3 AND ps.can_read = 1)",
             params![chunk_id, content_hash, project_id],
             |row| Ok(SearchHit {
+                title: row.get(10)?, status: row.get(11)?, memory_id: row.get(12)?,
                 stable_id: row.get(9)?,
                 path: row.get(0)?, heading: row.get(1)?, body: row.get(2)?,
                 start_line: row.get::<_, i64>(3)? as usize,

@@ -62,6 +62,23 @@ enum Command {
         #[arg(long)]
         project: String,
     },
+    /// Merge notes into an existing target and repair inbound links. Preview first.
+    Merge {
+        #[arg(long)]
+        project: String,
+        #[arg(long)]
+        source_id: i64,
+        #[arg(long)]
+        target: String,
+        /// Path to retire (repeatable).
+        #[arg(long = "source", required = true)]
+        sources: Vec<String>,
+        /// File containing the complete, author-resolved destination Markdown.
+        #[arg(long)]
+        content_file: PathBuf,
+        #[arg(long)]
+        expected_plan_hash: Option<String>,
+    },
     /// Preview or apply a hash-guarded create/update batch in one source.
     BatchWrite {
         #[arg(long)]
@@ -107,11 +124,15 @@ enum Command {
         evidence_repository: Vec<String>,
         task: Option<String>,
     },
-    /// Assemble task context within a conservative token budget (JSON).
+    /// Assemble task context within a compact UTF-8 JSON byte budget.
     Context {
         #[arg(long)]
         project: String,
-        #[arg(long, default_value_t = 4000)]
+        #[arg(
+            long = "max-bytes",
+            visible_alias = "max-tokens",
+            default_value_t = 4000
+        )]
         max_tokens: usize,
         /// Return the unchanged context and diagnostics outside its byte budget.
         #[arg(long)]
@@ -201,6 +222,30 @@ enum Command {
         #[arg(long, requires = "source_id")]
         path: Option<String>,
     },
+    /// Preview note deletion. Apply only a reviewed, unblocked plan with --allow-delete.
+    Delete {
+        #[arg(long)]
+        project: String,
+        #[arg(long)]
+        source_id: i64,
+        #[arg(long)]
+        path: String,
+        #[arg(long, requires = "allow_delete")]
+        expected_plan_hash: Option<String>,
+        #[arg(long, requires = "expected_plan_hash")]
+        allow_delete: bool,
+    },
+    /// Recreate a missing Markdown file from history, refusing any occupied path.
+    RestoreDeleted {
+        #[arg(long)]
+        project: String,
+        #[arg(long)]
+        source_id: i64,
+        #[arg(long)]
+        path: String,
+        #[arg(long)]
+        revision_id: String,
+    },
     /// Preview a rename and link repairs; pass the reviewed plan hash to apply.
     Rename {
         #[arg(long)]
@@ -257,6 +302,9 @@ enum Command {
         /// Enable memory_write (also requires a writable source binding).
         #[arg(long)]
         allow_write: bool,
+        /// Separately enable applying reviewed deletion plans to writable sources.
+        #[arg(long, requires = "allow_write")]
+        allow_delete: bool,
         /// Enable temporary work registration, renewal and completion; independent of note writes.
         #[arg(long)]
         allow_coordination: bool,
@@ -334,7 +382,23 @@ enum Command {
         #[arg(long)]
         project: String,
     },
+    /// Find up to three current articles before creating a note. Never writes Markdown.
+    WritePreflight {
+        #[arg(long)]
+        project: String,
+        /// Component, task and version in ordinary words.
+        topic: String,
+    },
     Search {
+        /// Include superseded/deprecated notes, overriding the project default.
+        #[arg(long, conflicts_with = "current_only")]
+        include_archive: bool,
+        /// Exclude superseded/deprecated notes. An explicit status takes precedence.
+        #[arg(long)]
+        current_only: bool,
+        /// Keep the best chunk per document before applying the limit.
+        #[arg(long)]
+        group_by_document: bool,
         #[arg(long)]
         project: String,
         #[arg(long, value_parser = ["fact", "decision", "implementation", "constraint"])]
@@ -590,6 +654,9 @@ enum HistoryCommand {
         source_id: i64,
         #[arg(long)]
         path: String,
+        /// Include previous paths and revisions from completed rename journals.
+        #[arg(long)]
+        follow_renames: bool,
     },
     Get {
         #[arg(long)]
@@ -613,6 +680,9 @@ enum HistoryCommand {
         /// Current complete-document SHA-256; restoration never force-overwrites.
         #[arg(long)]
         expected_hash: String,
+        /// Allow a revision from a confirmed earlier path of this document.
+        #[arg(long)]
+        follow_renames: bool,
     },
 }
 
@@ -728,6 +798,7 @@ async fn main() -> Result<()> {
         response_format,
         project,
         allow_write,
+        allow_delete,
         allow_coordination,
         write_policy,
         git_sync_source,
@@ -742,6 +813,7 @@ async fn main() -> Result<()> {
             project,
             mcp::Permissions {
                 allow_write,
+                allow_delete,
                 allow_coordination,
             },
             write_policy,
@@ -824,6 +896,28 @@ async fn main() -> Result<()> {
                     &project
                 )?)?
             );
+        }
+        Command::Merge {
+            project,
+            source_id,
+            target,
+            sources,
+            content_file,
+            expected_plan_hash,
+        } => {
+            anyhow::ensure!(
+                std::fs::metadata(&content_file)?.len() <= 1024 * 1024,
+                "content exceeds 1 MiB"
+            );
+            let result = store.merge(
+                &project,
+                source_id,
+                &target,
+                &sources,
+                &std::fs::read_to_string(content_file)?,
+                expected_plan_hash.as_deref(),
+            )?;
+            println!("{}", serde_json::to_string_pretty(&result)?);
         }
         Command::BatchWrite {
             project,
@@ -1054,6 +1148,46 @@ async fn main() -> Result<()> {
                 )?)?
             );
         }
+        Command::Delete {
+            project,
+            source_id,
+            path,
+            expected_plan_hash,
+            allow_delete,
+        } => {
+            if let Some(hash) = expected_plan_hash {
+                anyhow::ensure!(allow_delete, "deletion requires --allow-delete");
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(
+                        &store.delete_apply(&project, source_id, &path, &hash)?
+                    )?
+                );
+            } else {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(
+                        &store.delete_preview(&project, source_id, &path)?
+                    )?
+                );
+            }
+        }
+        Command::RestoreDeleted {
+            project,
+            source_id,
+            path,
+            revision_id,
+        } => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&store.restore_deleted(
+                    &project,
+                    source_id,
+                    &path,
+                    &revision_id
+                )?)?
+            );
+        }
         Command::Rename {
             project,
             source_id,
@@ -1247,10 +1381,26 @@ async fn main() -> Result<()> {
                 project,
                 source_id,
                 path,
-            } => println!(
-                "{}",
-                serde_json::to_string_pretty(&store.list_revisions(&project, source_id, &path)?)?
-            ),
+                follow_renames,
+            } => {
+                if follow_renames {
+                    let (previous_paths, revisions) =
+                        store.revision_history(&project, source_id, &path, true)?;
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(
+                            &serde_json::json!({"previous_paths":previous_paths, "revisions":revisions})
+                        )?
+                    );
+                } else {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(
+                            &store.list_revisions(&project, source_id, &path)?
+                        )?
+                    );
+                }
+            }
             HistoryCommand::Get {
                 project,
                 source_id,
@@ -1268,14 +1418,16 @@ async fn main() -> Result<()> {
                 path,
                 revision_id,
                 expected_hash,
+                follow_renames,
             } => println!(
                 "{}",
-                serde_json::to_string_pretty(&store.restore_revision(
+                serde_json::to_string_pretty(&store.restore_revision_with_renames(
                     &project,
                     source_id,
                     &path,
                     &revision_id,
                     &expected_hash,
+                    follow_renames,
                 )?)?
             ),
         },
@@ -1342,7 +1494,17 @@ async fn main() -> Result<()> {
                 stats.added, stats.updated, stats.unchanged, stats.deleted
             );
         }
+        Command::WritePreflight { project, topic } => {
+            store.index(&project)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&store.write_preflight(&project, &topic)?)?
+            );
+        }
         Command::Search {
+            include_archive,
+            current_only,
+            group_by_document,
             project,
             query,
             kind,
@@ -1358,6 +1520,8 @@ async fn main() -> Result<()> {
         } => {
             let mut options =
                 memory_sqlite::SearchOptions::from_filters(kind.as_deref(), status.as_deref())?;
+            options.include_archive = (include_archive || current_only).then_some(include_archive);
+            options.group_by_document = group_by_document;
             options.limit = usize::from(limit);
             options.literal = literal;
             options.explain = explain;
@@ -1411,7 +1575,19 @@ async fn main() -> Result<()> {
                     }
                 }
             } else {
+                for successor in store.search_replacements(&project, &query, &options)? {
+                    println!(
+                        "{} -> {}",
+                        successor["replaces"].as_str().unwrap_or_default(),
+                        successor["path"].as_str().unwrap_or_default()
+                    );
+                }
                 for hit in hits {
+                    println!(
+                        "{} [{}]",
+                        hit.title,
+                        hit.status.as_deref().unwrap_or("markdown")
+                    );
                     println!(
                         "{}:{}-{}\n{}\n{}\n",
                         hit.path, hit.start_line, hit.end_line, hit.heading, hit.body

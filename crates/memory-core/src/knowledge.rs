@@ -168,3 +168,19 @@ pub fn prepare_knowledge_edit(
     let content = render_note(&fields, body, style)?;
     prepare_note_metadata(&content, existing, today)
 }
+
+/// Keep the original identity and evidence so semantic references still resolve.
+pub fn merge_redirect(original: &str, destination: &str) -> Result<String> {
+    let metadata = parse_metadata(original)?;
+    let (mut fields, _) = note_parts(original)?;
+    let body = format!("[Merged article]({destination})\n");
+    if let Some(mut memory) = metadata.memory {
+        memory.status = MemoryStatus::Superseded;
+        memory.summary = "Merged into the linked article.".into();
+        put(&mut fields, "memory", memory)?;
+    }
+    if fields.is_empty() {
+        return Ok(body);
+    }
+    render_note(&fields, &body, original)
+}

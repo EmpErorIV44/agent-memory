@@ -191,3 +191,88 @@ async fn new_mcp_process_can_recover_an_unindexable_interrupted_id_swap() -> Res
     client.cancel().await?;
     Ok(())
 }
+
+#[tokio::test]
+async fn merge_preview_guard_and_redirects() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let notes = temp.path().join("notes");
+    fs::create_dir_all(notes.join("env"))?;
+    fs::write(notes.join("summary.md"), "# Old summary\n")?;
+    let old = "---\nid: dev\nmemory:\n  id: dev\n  project: demo\n  kind: implementation\n  status: implemented\n  summary: dev only\n  relations: [{kind: relates_to, target: prod}]\n---\n# Dev\n";
+    fs::write(notes.join("env/dev.md"), old)?;
+    let prod = "---\nmemory:\n  id: prod\n  project: demo\n  kind: fact\n  status: planned\n  summary: not deployed\n---\n# Prod\n";
+    fs::write(notes.join("prod.md"), prod)?;
+    fs::write(
+        notes.join("env/index.md"),
+        "[a](dev.md#check) [[prod|b]] [[id:dev]] `[[prod]]`\n",
+    )?;
+    let db = temp.path().join("db");
+    let store = Store::open(&db)?;
+    store.create_project("demo")?;
+    let source = store.register_source("demo", &notes, true)?;
+    drop(store);
+    let content = "# Summary\n## check\nDev rendered. Prod deployment unknown.\n";
+    let mut args = json!({"project":"demo","source_id":source,"target":"summary.md","sources":["env/dev.md","prod.md"],"content":content});
+    let read = start(&db, false).await?;
+    let preview = call(&read, "memory_merge", args.clone()).await?;
+    assert_ne!(preview.is_error, Some(true), "{preview:?}");
+    let plan = preview.structured_content.unwrap();
+    assert_eq!(plan["edits"][0]["path"], "summary.md");
+    assert_eq!(plan["redirects"].as_array().unwrap().len(), 3);
+    assert_eq!(plan["relations_before"][0]["from"], "dev");
+    assert_eq!(fs::read_to_string(notes.join("env/dev.md"))?, old);
+    let file = temp.path().join("merged.txt");
+    fs::write(&file, content)?;
+    let cli_plan = cli(
+        &db,
+        &[
+            "merge",
+            "--project",
+            "demo",
+            "--source-id",
+            &source.to_string(),
+            "--target",
+            "summary.md",
+            "--source",
+            "env/dev.md",
+            "--source",
+            "prod.md",
+            "--content-file",
+            file.to_str().unwrap(),
+        ],
+    )?;
+    assert_eq!(plan, cli_plan);
+    args["expected_plan_hash"] = plan["plan_hash"].clone();
+    assert_eq!(
+        call(&read, "memory_merge", args.clone()).await?.is_error,
+        Some(true)
+    );
+    read.cancel().await?;
+    let write = start(&db, true).await?;
+    fs::write(notes.join("prod.md"), "# Changed\n")?;
+    assert_eq!(
+        call(&write, "memory_merge", args.clone()).await?.is_error,
+        Some(true)
+    );
+    assert_eq!(
+        fs::read_to_string(notes.join("summary.md"))?,
+        "# Old summary\n"
+    );
+    fs::write(notes.join("prod.md"), prod)?;
+    let result = call(&write, "memory_merge", args).await?;
+    assert_ne!(result.is_error, Some(true), "{result:?}");
+    let result = result.structured_content.unwrap();
+    assert_eq!(result["complete"], true);
+    assert_eq!(result["indexed"], true);
+    assert_eq!(fs::read_to_string(notes.join("summary.md"))?, content);
+    assert!(fs::read_to_string(notes.join("env/dev.md"))?.contains("status: superseded"));
+    assert_eq!(
+        fs::read_to_string(notes.join("env/index.md"))?,
+        "[a](../summary.md#check) [[summary.md|b]] [[summary.md]] `[[prod]]`\n"
+    );
+    let mut store = Store::open(&db)?;
+    let resumed = store.batch_resume("demo", source, result["operation_id"].as_str().unwrap())?;
+    assert!(resumed.complete && resumed.applied.is_empty());
+    write.cancel().await?;
+    Ok(())
+}

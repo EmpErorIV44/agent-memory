@@ -82,6 +82,8 @@ async fn cli_and_mcp_refresh_match_and_enforce_scope_and_input_limits() -> Resul
     for args in [
         json!({"project":"demo","task":""}),
         json!({"project":"demo","task":"a","max_tokens":511}),
+        json!({"project":"demo","task":"a","max_bytes":511}),
+        json!({"project":"demo","task":"a","max_bytes":4000,"max_tokens":4000}),
         json!({"project":"demo","task":"a","max_tokens":32769}),
         json!({"project":"demo","task":"a","unexpected":true}),
     ] {
@@ -107,6 +109,28 @@ async fn cli_and_mcp_refresh_match_and_enforce_scope_and_input_limits() -> Resul
     .structured_content
     .unwrap();
     assert_eq!(default["max_tokens"], 4000);
+    let by_bytes = call(
+        &client,
+        "memory_context",
+        json!({"project":"demo","task":"authentication","max_bytes":4000}),
+    )
+    .await?
+    .structured_content
+    .unwrap();
+    assert_eq!(by_bytes, default);
+    let output = Command::new(env!("CARGO_BIN_EXE_agent-memory"))
+        .arg("--database")
+        .arg(&db)
+        .args([
+            "context",
+            "--project",
+            "demo",
+            "--max-bytes",
+            "4000",
+            "authentication",
+        ])
+        .output()?;
+    assert_eq!(serde_json::from_slice::<Value>(&output.stdout)?, default);
     client.cancel().await?;
     Ok(())
 }

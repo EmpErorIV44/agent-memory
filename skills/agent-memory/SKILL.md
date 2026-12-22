@@ -106,10 +106,12 @@ remain available. Runtime info reports the effective format for that connection.
 
 ## Recall
 
-When available, `memory_context(project, task, max_tokens)` assembles accepted
+When available, `memory_context(project, task, max_bytes)` assembles accepted
 constraints, lexical task matches and one-hop active related knowledge. Task is
 plain text; the default 4000 budget conservatively counts UTF-8 bytes of its JSON
-payload rather than model-specific tokens. Check `omitted_count`,
+payload. Older servers use `max_tokens` for the same byte count. For missed
+constraints check `omitted_constraint_ids` and retry with `minimum_constraint_bytes`.
+Above 32768 bytes, use `memory_list` and `memory_get_many`. Check `omitted_count`,
 `omitted_accepted_constraints` (when available), and `excerpt_truncated`; snippets
 do not replace required baseline or pre-update full-note reads. For narrow
 questions, reuse a sufficient search chunk already returned; fetch the chunk only
@@ -233,6 +235,12 @@ conclusions. User instructions can narrow either policy.
 
 ## Connect related knowledge
 
+Where supported, use `memory_write_preflight` with a short topic before
+creating a note. Check existing articles across environments and preserve
+their distinct verification results. Use `include_archive=false` and
+`group_by_document=true` on `memory_search` for one current hit per note.
+Use `include_archive=true` to investigate history.
+
 Before saving, search for relevant related notes and read enough to establish
 the connection. Add explicit related Markdown links when grounded; do not invent
 targets, classify relations automatically, or link every note to every other.
@@ -283,9 +291,11 @@ and a `supersedes` relation does not automatically change another record's statu
 Structured responses may omit inaccessible or unresolved links; never use one
 to replace the full source document or reconstruct its frontmatter for an update.
 When available, use `memory_history` and `memory_revision_get` to inspect complete
-past versions by source and path. History is path-scoped and does not follow a
-rename automatically. Use `memory_restore` only for an authorized restoration,
-with the CURRENT full-document hash; restoring older text creates a new revision
+past versions by source and path. Where supported, use `follow_renames=true`
+on `memory_history` to include completed moves. Read a snapshot with its original
+path. To restore it under the current name, set `follow_renames=true` on
+`memory_restore` and check relative links. Restore only with authorization and
+the CURRENT full-document hash; restoring older text creates a new revision
 and preserves later ones. A historical revision is not current truth.
 An entry with `pending=true` is an observed interrupted-write snapshot, not yet
 physically finalized; an external edit can move it to unconfirmed candidates.
@@ -305,6 +315,15 @@ Keep `.agent-memory-operations/` in source backups if interrupted renames must
 remain recoverable; operation journals are separate from SQLite and history.
 
 ## Coordinated note updates
+
+For consolidation, use `memory_merge` when available. Read every input, resolve
+conflicting evidence explicitly, then preview the complete target text and
+review all redirects and Memory ID relations. Apply only the reviewed plan
+hash under write policy. Partial merges use batch recovery. Removing redirect
+files via `memory_delete` requires separate deletion authorization.
+Review incoming links and relations before applying the unblocked plan by
+hash. Keep the returned revision ID for `memory_restore_deleted`, which
+restores a missing path without overwriting a new note.
 
 When several notes must agree, use `memory_batch_write` if available: read all
 current full notes, supply complete create/update edits in one source, and review

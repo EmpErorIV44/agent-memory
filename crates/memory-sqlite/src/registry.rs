@@ -15,14 +15,19 @@ impl Store {
         // Every registration and permission comes from the same database snapshot.
         let snapshot = self.connection.unchecked_transaction()?;
         let projects = {
-            let mut query = snapshot.prepare("SELECT id, name FROM projects ORDER BY name")?;
+            let mut query = snapshot
+                .prepare("SELECT id, name, search_current_only FROM projects ORDER BY name")?;
             let rows = query.query_map([], |row| {
-                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, bool>(2)?,
+                ))
             })?;
             rows.collect::<rusqlite::Result<Vec<_>>>()?
         };
         let mut result = Vec::new();
-        for (id, name) in projects {
+        for (id, name, search_current_only) in projects {
             let mut query = snapshot.prepare(
                 "SELECT s.root_path, ps.can_read, ps.can_write FROM sources s JOIN project_sources ps ON ps.source_id=s.id WHERE ps.project_id=?1 ORDER BY s.root_path")?;
             let sources = query
@@ -34,7 +39,11 @@ impl Store {
                     })
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
-            result.push(ProjectConfig { name, sources });
+            result.push(ProjectConfig {
+                name,
+                sources,
+                search_current_only,
+            });
         }
         snapshot.commit()?;
         Ok(Config {
@@ -78,6 +87,10 @@ impl Store {
                 projects.insert(project.name.clone(), id);
                 id
             };
+            tx.execute(
+                "UPDATE projects SET search_current_only=?1 WHERE id=?2",
+                params![project.search_current_only, project_id],
+            )?;
             retained_projects.insert(project_id);
             // Reset bindings, never infer them from author-controlled Markdown.
             tx.execute(

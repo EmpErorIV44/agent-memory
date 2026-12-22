@@ -187,3 +187,88 @@ fn repair_failure_reports_partial_move_without_repeating_publication() -> Result
         .is_err());
     Ok(())
 }
+
+#[test]
+fn followed_history_tracks_reused_paths_and_guarded_restore() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path().join("notes");
+    fs::create_dir(&root)?;
+    let mut store = Store::open(&temp.path().join("db"))?;
+    store.create_project("demo")?;
+    let source = store.register_source("demo", &root, true)?;
+    let first = store.write("demo", source, "a.md", "# First", None)?;
+    let last = store.write("demo", source, "a.md", "# Last", Some(&first.content_hash))?;
+    let rename = |store: &mut Store, from: &str, to: &str| -> Result<()> {
+        let plan = store.rename_preview("demo", source, from, to)?;
+        assert!(
+            store
+                .rename_apply("demo", source, from, to, &plan.plan_hash)?
+                .complete
+        );
+        Ok(())
+    };
+    rename(&mut store, "a.md", "b.md")?;
+    store.write("demo", source, "a.md", "# Last", None)?;
+    rename(&mut store, "a.md", "other.md")?;
+    rename(&mut store, "b.md", "a.md")?;
+    let (previous, current) = store.revision_history("demo", source, "a.md", false)?;
+    assert_eq!(previous, ["b.md"]);
+    assert_eq!(current, store.list_revisions("demo", source, "a.md")?);
+    let (paths, history) = store.revision_history("demo", source, "a.md", true)?;
+    assert_eq!(paths, ["b.md", "a.md"]);
+    assert_eq!(
+        history.iter().map(|r| r.path.as_str()).collect::<Vec<_>>(),
+        ["a.md", "a.md", "b.md", "a.md"]
+    );
+    assert_eq!(
+        store
+            .revision_history("demo", source, "other.md", true)?
+            .1
+            .len(),
+        2
+    );
+    assert!(store
+        .restore_revision_with_renames(
+            "demo",
+            source,
+            "a.md",
+            &current[2].id,
+            &last.content_hash,
+            true
+        )
+        .is_err());
+    assert!(store
+        .restore_revision_with_renames(
+            "demo",
+            source,
+            "a.md",
+            &history[0].id,
+            &first.content_hash,
+            true
+        )
+        .is_err());
+    rename(&mut store, "a.md", "final.md")?;
+    assert!(store
+        .restore_revision(
+            "demo",
+            source,
+            "final.md",
+            &history[0].id,
+            &last.content_hash
+        )
+        .is_err());
+    store.restore_revision_with_renames(
+        "demo",
+        source,
+        "final.md",
+        &history[0].id,
+        &last.content_hash,
+        true,
+    )?;
+    assert_eq!(fs::read_to_string(root.join("final.md"))?, "# First");
+    assert!(!root.join("a.md").exists());
+    assert!(store
+        .revision_history("unknown", source, "final.md", true)
+        .is_err());
+    Ok(())
+}

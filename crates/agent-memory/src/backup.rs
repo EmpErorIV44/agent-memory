@@ -753,6 +753,7 @@ mod tests {
             config: Config {
                 version: 1,
                 projects: vec![ProjectConfig {
+                    search_current_only: false,
                     name: "demo".into(),
                     sources: vec![SourceConfig {
                         path: source_path(0),
@@ -858,6 +859,7 @@ mod tests {
         let bytes = b"{\"journal\":\"exact bytes\\n\"}\n";
         let mut value = manifest(".agent-memory-operations/record.json", bytes);
         value.config.projects.push(ProjectConfig {
+            search_current_only: false,
             name: "other".into(),
             sources: vec![SourceConfig {
                 path: source_path(0),

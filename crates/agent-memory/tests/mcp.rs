@@ -66,6 +66,7 @@ async fn scenario() -> Result<()> {
             "memory_changes",
             "memory_context",
             "memory_contradictions",
+            "memory_delete",
             "memory_freshness",
             "memory_get",
             "memory_get_many",
@@ -75,6 +76,7 @@ async fn scenario() -> Result<()> {
             "memory_link_diagnostics",
             "memory_links",
             "memory_list",
+            "memory_merge",
             "memory_rename",
             "memory_rename_operations",
             "memory_review_list",
@@ -85,7 +87,8 @@ async fn scenario() -> Result<()> {
             "memory_sources",
             "memory_sync_status",
             "memory_verify_evidence",
-            "memory_work_list"
+            "memory_work_list",
+            "memory_write_preflight"
         ]
     );
 

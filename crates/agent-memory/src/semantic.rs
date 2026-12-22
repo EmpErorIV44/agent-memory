@@ -43,6 +43,8 @@ pub(crate) enum SemanticMode {
 #[derive(Serialize)]
 pub(crate) struct SemanticSearch {
     pub(crate) hits: Vec<SearchHit>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    replacements: Vec<serde_json::Value>,
     semantic: CacheReport,
 }
 
@@ -170,7 +172,7 @@ impl SemanticProvider {
         limit: usize,
     ) -> Result<SemanticSearch> {
         use anyhow::ensure;
-        use memory_sqlite::{reciprocal_rank_fusion, SearchMode};
+        use memory_sqlite::{reciprocal_rank_fusion_with_grouping, SearchMode};
         use serde_json::json;
 
         ensure!(!query.trim().is_empty(), "query must not be empty");
@@ -235,7 +237,7 @@ impl SemanticProvider {
                     ..options.clone()
                 };
                 let lexical = store.search_filtered(project, query, &lexical_options)?;
-                reciprocal_rank_fusion(lexical, semantic)
+                reciprocal_rank_fusion_with_grouping(lexical, semantic, options.group_by_document)
                     .into_iter()
                     .take(limit)
                     .map(|mut entry| {
@@ -255,6 +257,7 @@ impl SemanticProvider {
         };
         Ok(SemanticSearch {
             hits,
+            replacements: store.search_replacements(project, query, options)?,
             semantic: report,
         })
     }

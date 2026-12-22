@@ -1,4 +1,4 @@
-use crate::SearchHit;
+use crate::{SearchHit, Store};
 use anyhow::{ensure, Context, Result};
 use memory_core::{MemoryKind, MemoryStatus};
 use rusqlite::{params, Connection, Transaction};
@@ -21,6 +21,9 @@ pub enum SearchMode {
 pub struct SearchOptions {
     pub kind: Option<MemoryKind>,
     pub status: Option<MemoryStatus>,
+    /// None honors owner configuration. An explicit status always takes precedence.
+    pub include_archive: Option<bool>,
+    pub group_by_document: bool,
     /// Maximum returned lexical hits, from 1 through 50.
     pub limit: usize,
     /// Treat the whole query as one FTS5 phrase, rather than an expression.
@@ -37,6 +40,8 @@ impl Default for SearchOptions {
         Self {
             kind: None,
             status: None,
+            include_archive: None,
+            group_by_document: false,
             limit: 50,
             literal: false,
             mode: SearchMode::Fts,
@@ -204,9 +209,13 @@ pub(crate) fn search_with_diagnostics(
         "natural mode cannot be combined with literal"
     );
     if options.mode == SearchMode::Natural {
-        return search_natural(connection, project_id, query, options, rejected);
+        return search_natural(connection, project_id, query, options, rejected, None);
     }
     let mut hits = search_ranked(connection, project_id, query, options)?;
+    if options.group_by_document {
+        let mut seen = HashSet::new();
+        hits.retain(|hit| seen.insert(hit.document_id));
+    }
     hits.truncate(options.limit);
     if options.explain {
         for (rank, hit) in hits.iter_mut().enumerate() {
@@ -267,25 +276,39 @@ fn search_ranked(
     let status = enum_string(&options.status)?;
     // Only the full normalized expression determines eligibility, including NOT.
     // Exact matches affect ordering: OR-ing exact/stem would bypass exclusions.
-    let mut statement = connection.prepare("SELECT d.relative_path,c.heading,c.body,c.start_line,c.end_line,c.id,d.id,d.source_id,d.content_hash,d.stable_id,bm25(search_russian_fts,6.0,1.0,8.0,3.0,4.0,4.0,5.0) FROM search_russian_fts JOIN document_chunks c ON c.id=search_russian_fts.chunk_id JOIN documents d ON d.id=c.document_id WHERE search_russian_fts MATCH ?1 AND search_russian_fts.project_id=?2 AND EXISTS(SELECT 1 FROM project_sources ps WHERE ps.project_id=?2 AND ps.source_id=d.source_id AND ps.can_read=1) AND (?3 IS NULL OR EXISTS(SELECT 1 FROM memories m WHERE m.project_id=?2 AND m.document_id=d.id AND m.kind=?3)) AND (?4 IS NULL OR EXISTS(SELECT 1 FROM memories m WHERE m.project_id=?2 AND m.document_id=d.id AND m.status=?4))")?;
-    let rows = statement.query_map(params![russian(query), project_id, kind, status], |row| {
-        Ok((
-            SearchHit {
-                stable_id: row.get(9)?,
-                path: row.get(0)?,
-                heading: row.get(1)?,
-                body: row.get(2)?,
-                start_line: row.get::<_, i64>(3)? as usize,
-                end_line: row.get::<_, i64>(4)? as usize,
-                chunk_id: row.get(5)?,
-                document_id: row.get(6)?,
-                source_id: row.get(7)?,
-                content_hash: row.get(8)?,
-                explanation: None,
-            },
-            row.get::<_, f64>(10)?,
-        ))
-    })?;
+    let mut statement = connection.prepare("SELECT d.relative_path,c.heading,c.body,c.start_line,c.end_line,c.id,d.id,d.source_id,d.content_hash,d.stable_id,bm25(search_russian_fts,6.0,1.0,8.0,3.0,4.0,4.0,5.0),d.title,m.status,m.memory_id FROM search_russian_fts JOIN document_chunks c ON c.id=search_russian_fts.chunk_id JOIN documents d ON d.id=c.document_id LEFT JOIN memories m ON m.document_id=d.id AND m.project_id=?2 WHERE search_russian_fts MATCH ?1 AND search_russian_fts.project_id=?2 AND EXISTS(SELECT 1 FROM project_sources ps WHERE ps.project_id=?2 AND ps.source_id=d.source_id AND ps.can_read=1) AND (?3 IS NULL OR m.kind=?3) AND (?4 IS NULL OR m.status=?4)
+        AND (?4 IS NOT NULL OR coalesce(?5,(SELECT NOT search_current_only FROM projects WHERE id=?2))
+             OR m.status IS NULL OR m.status NOT IN ('deprecated','superseded'))")?;
+    let rows = statement.query_map(
+        params![
+            russian(query),
+            project_id,
+            kind,
+            status,
+            options.include_archive
+        ],
+        |row| {
+            Ok((
+                SearchHit {
+                    title: row.get(11)?,
+                    status: row.get(12)?,
+                    memory_id: row.get(13)?,
+                    stable_id: row.get(9)?,
+                    path: row.get(0)?,
+                    heading: row.get(1)?,
+                    body: row.get(2)?,
+                    start_line: row.get::<_, i64>(3)? as usize,
+                    end_line: row.get::<_, i64>(4)? as usize,
+                    chunk_id: row.get(5)?,
+                    document_id: row.get(6)?,
+                    source_id: row.get(7)?,
+                    content_hash: row.get(8)?,
+                    explanation: None,
+                },
+                row.get::<_, f64>(10)?,
+            ))
+        },
+    )?;
     let mut hits = rows.collect::<rusqlite::Result<Vec<_>>>()?;
     if !options.literal && has_russian_prefix(query) {
         hits.retain(|(hit, _)| exact.contains_key(&hit.chunk_id));
@@ -325,6 +348,7 @@ fn search_natural(
     query: &str,
     options: &SearchOptions,
     rejected: &mut Vec<serde_json::Value>,
+    suggestions: Option<&mut Vec<serde_json::Value>>,
 ) -> Result<Vec<SearchHit>> {
     ensure!(
         query.len() <= 8192,
@@ -398,6 +422,9 @@ fn search_natural(
                 }
             }
             for document in documents {
+                if suggestions.is_some() && !exact {
+                    doc_terms.entry(document).or_default().0.insert(expression.to_owned());
+                }
                 let counts = document_coverage.entry(document).or_default();
                 if exact {
                     counts.1 += 1;
@@ -438,6 +465,30 @@ fn search_natural(
         }
         keep
     });
+    if let Some(suggestions) = suggestions {
+        for hit in &hits {
+            let Some((terms, _)) = doc_terms.get(&hit.document_id) else {
+                continue;
+            };
+            // Environment names and version numbers alone are not a topic.
+            if terms.len() < 2
+                || !terms
+                    .iter()
+                    .any(|word| word.chars().any(char::is_alphabetic))
+            {
+                continue;
+            }
+            let matched: Vec<_> = terms.iter().map(|term| term.trim_matches('"')).collect();
+            suggestions.push(serde_json::json!({
+                "source_id":hit.source_id, "path":hit.path, "content_hash":hit.content_hash,
+                "title":hit.title,"status":hit.status,"memory_id":hit.memory_id,
+                "reason":"shared_topic_terms","normalized_terms":matched
+            }));
+            if suggestions.len() == 3 {
+                break;
+            }
+        }
+    }
     hits.truncate(options.limit);
     if options.explain {
         for (rank, hit) in hits.iter_mut().enumerate() {
@@ -475,4 +526,124 @@ fn search_natural(
         }
     }
     Ok(hits)
+}
+
+impl Store {
+    /// Advisory, read-only check. Never decides that two notes have the same meaning.
+    pub fn write_preflight(&self, project: &str, topic: &str) -> Result<serde_json::Value> {
+        let project_id = self.project_id(project)?;
+        ensure!(
+            !topic.trim().is_empty() && topic.len() <= 8192,
+            "topic must be 1..8192 UTF-8 bytes"
+        );
+        let query = topic
+            .to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|term| {
+                !matches!(
+                    *term,
+                    "" | "dev"
+                        | "development"
+                        | "test"
+                        | "testing"
+                        | "qa"
+                        | "stage"
+                        | "staging"
+                        | "preprod"
+                        | "prod"
+                        | "production"
+                        | "uat"
+                        | "sandbox"
+                        | "прод"
+                        | "дев"
+                        | "тест"
+                        | "среда"
+                        | "для"
+                        | "на"
+                        | "в"
+                        | "и"
+                        | "the"
+                        | "for"
+                        | "in"
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        let options = SearchOptions {
+            mode: SearchMode::Natural,
+            include_archive: Some(false),
+            limit: 3,
+            ..Default::default()
+        };
+        let mut suggestions = Vec::new();
+        search_natural(
+            &self.connection,
+            project_id,
+            &query,
+            &options,
+            &mut Vec::new(),
+            Some(&mut suggestions),
+        )?;
+        Ok(serde_json::json!({"suggestions":suggestions, "advisory":true}))
+    }
+
+    /// Exact archived IDs can point to readable successors even under current-only search.
+    pub fn search_replacements(
+        &self,
+        project: &str,
+        query: &str,
+        options: &SearchOptions,
+    ) -> Result<Vec<serde_json::Value>> {
+        let project_id = self.project_id(project)?;
+        let query = query.trim();
+        let id = if options.literal {
+            query
+        } else {
+            query
+                .strip_prefix('"')
+                .and_then(|s| s.strip_suffix('"'))
+                .unwrap_or(query)
+        };
+        let mut statement = self.connection.prepare(
+            "WITH archived AS (
+                 SELECT a.memory_id,a.document_id FROM memories a
+                 JOIN documents old ON old.id=a.document_id
+                 JOIN project_sources po ON po.source_id=old.source_id AND po.project_id=a.project_id AND po.can_read=1
+                 WHERE a.project_id=?1 AND (a.memory_id=?2 OR old.stable_id=?2)
+                   AND a.status IN ('superseded','deprecated') AND (?3 IS NULL OR a.kind=?3)
+                   AND (?4 IS NULL OR a.status=?4)
+             ), successors AS (
+                 SELECT a.memory_id,b.document_id FROM archived a
+                 JOIN memory_relations r ON r.project_id=?1 AND r.target_memory_id=a.memory_id AND r.kind='supersedes'
+                 JOIN memories b ON b.project_id=r.project_id AND b.memory_id=r.memory_id
+                 UNION
+                 SELECT a.memory_id,l.target_document_id FROM archived a
+                 JOIN document_links l ON l.document_id=a.document_id AND l.status='resolved' AND l.kind='markdown'
+                 JOIN document_chunks c ON c.document_id=a.document_id AND l.start_line BETWEEN c.start_line AND c.end_line
+                 WHERE instr(c.body,'[Merged article](')>0 AND (SELECT count(*) FROM document_links WHERE document_id=a.document_id)=1
+             )
+             SELECT s.memory_id,b.memory_id,d.source_id,d.relative_path,d.title,d.content_hash,b.status
+             FROM successors s JOIN documents d ON d.id=s.document_id
+             JOIN project_sources ps ON ps.source_id=d.source_id AND ps.project_id=?1 AND ps.can_read=1
+             LEFT JOIN memories b ON b.project_id=?1 AND b.document_id=d.id
+             ORDER BY b.memory_id,d.source_id,d.relative_path LIMIT ?5")?;
+        let rows = statement.query_map(
+            params![
+                project_id,
+                id,
+                enum_string(&options.kind)?,
+                enum_string(&options.status)?,
+                i64::try_from(options.limit)?
+            ],
+            |row| {
+                Ok(serde_json::json!({
+                    "replaces":row.get::<_,String>(0)?, "memory_id":row.get::<_,Option<String>>(1)?,
+                    "source_id":row.get::<_,i64>(2)?, "path":row.get::<_,String>(3)?,
+                    "title":row.get::<_,String>(4)?, "content_hash":row.get::<_,String>(5)?,
+                    "status":row.get::<_,Option<String>>(6)?
+                }))
+            },
+        )?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
 }

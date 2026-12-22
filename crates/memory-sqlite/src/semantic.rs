@@ -84,28 +84,36 @@ fn candidates(
     let status = enum_value(&options.status)?;
     // Shared-source frontmatter and foreign Memory summaries/evidence never enter input.
     let mut query = connection.prepare(
-        "SELECT d.relative_path,c.heading,c.body,c.start_line,c.end_line,c.id,d.id,d.source_id,d.content_hash,d.stable_id,d.title,coalesce(m.memory_id,''),coalesce(m.summary,'') FROM document_chunks c JOIN documents d ON d.id=c.document_id LEFT JOIN memories m ON m.document_id=d.id AND m.project_id=?1 WHERE EXISTS(SELECT 1 FROM project_sources ps WHERE ps.project_id=?1 AND ps.source_id=d.source_id AND ps.can_read=1) AND (?2 IS NULL OR m.kind=?2) AND (?3 IS NULL OR m.status=?3) AND (?4 IS NULL OR c.id=?4) ORDER BY c.id"
+        "SELECT d.relative_path,c.heading,c.body,c.start_line,c.end_line,c.id,d.id,d.source_id,d.content_hash,d.stable_id,d.title,coalesce(m.memory_id,''),coalesce(m.summary,''),m.status,m.memory_id FROM document_chunks c JOIN documents d ON d.id=c.document_id LEFT JOIN memories m ON m.document_id=d.id AND m.project_id=?1 WHERE EXISTS(SELECT 1 FROM project_sources ps WHERE ps.project_id=?1 AND ps.source_id=d.source_id AND ps.can_read=1) AND (?2 IS NULL OR m.kind=?2) AND (?3 IS NULL OR m.status=?3) AND (?4 IS NULL OR c.id=?4)
+        AND (?3 IS NOT NULL OR coalesce(?5,(SELECT NOT search_current_only FROM projects WHERE id=?1))
+             OR m.status IS NULL OR m.status NOT IN ('deprecated','superseded')) ORDER BY c.id"
     )?;
-    let rows = query.query_map(params![project_id, kind, status, chunk_id], |row| {
-        Ok((
-            SearchHit {
-                stable_id: row.get(9)?,
-                path: row.get(0)?,
-                heading: row.get(1)?,
-                body: row.get(2)?,
-                start_line: row.get::<_, i64>(3)? as usize,
-                end_line: row.get::<_, i64>(4)? as usize,
-                chunk_id: row.get(5)?,
-                document_id: row.get(6)?,
-                source_id: row.get(7)?,
-                content_hash: row.get(8)?,
-                explanation: None,
-            },
-            row.get::<_, String>(10)?,
-            row.get::<_, String>(11)?,
-            row.get::<_, String>(12)?,
-        ))
-    })?;
+    let rows = query.query_map(
+        params![project_id, kind, status, chunk_id, options.include_archive],
+        |row| {
+            Ok((
+                SearchHit {
+                    title: row.get(10)?,
+                    status: row.get(13)?,
+                    memory_id: row.get(14)?,
+                    stable_id: row.get(9)?,
+                    path: row.get(0)?,
+                    heading: row.get(1)?,
+                    body: row.get(2)?,
+                    start_line: row.get::<_, i64>(3)? as usize,
+                    end_line: row.get::<_, i64>(4)? as usize,
+                    chunk_id: row.get(5)?,
+                    document_id: row.get(6)?,
+                    source_id: row.get(7)?,
+                    content_hash: row.get(8)?,
+                    explanation: None,
+                },
+                row.get::<_, String>(10)?,
+                row.get::<_, String>(11)?,
+                row.get::<_, String>(12)?,
+            ))
+        },
+    )?;
     rows.map(|row| {
         let (hit, title, memory_id, summary) = row?;
         // Versioned, unambiguous serialization is also the exact embedding input.
@@ -127,7 +135,10 @@ fn current(connection: &Connection, project_id: i64, supplied: &SemanticCandidat
     Ok(candidates(
         connection,
         project_id,
-        &SearchOptions::default(),
+        &SearchOptions {
+            include_archive: Some(true),
+            ..SearchOptions::default()
+        },
         Some(supplied.hit.chunk_id),
     )?
     .into_iter()
@@ -258,6 +269,10 @@ impl Store {
                 .total_cmp(&a.similarity)
                 .then_with(|| a.hit.chunk_id.cmp(&b.hit.chunk_id))
         });
+        if options.group_by_document {
+            let mut seen = HashSet::new();
+            results.retain(|entry| seen.insert(entry.hit.document_id));
+        }
         results.truncate(LIMIT);
         Ok(results)
     }
@@ -268,6 +283,15 @@ impl Store {
 pub fn reciprocal_rank_fusion(
     lexical: Vec<SearchHit>,
     semantic: Vec<SemanticHit>,
+) -> Vec<HybridHit> {
+    reciprocal_rank_fusion_with_grouping(lexical, semantic, false)
+}
+
+/// Keep the best fused chunk per document before applying the global hit cap.
+pub fn reciprocal_rank_fusion_with_grouping(
+    lexical: Vec<SearchHit>,
+    semantic: Vec<SemanticHit>,
+    group_by_document: bool,
 ) -> Vec<HybridHit> {
     let mut results: HashMap<i64, HybridHit> = HashMap::new();
     let mut seen = HashSet::new();
@@ -307,6 +331,10 @@ pub fn reciprocal_rank_fusion(
             .total_cmp(&a.score)
             .then_with(|| a.hit.chunk_id.cmp(&b.hit.chunk_id))
     });
+    if group_by_document {
+        seen.clear();
+        results.retain(|entry| seen.insert(entry.hit.document_id));
+    }
     results.truncate(LIMIT);
     results
 }
@@ -317,6 +345,9 @@ mod tests {
 
     fn hit(id: i64) -> SearchHit {
         SearchHit {
+            title: String::new(),
+            status: None,
+            memory_id: None,
             stable_id: None,
             chunk_id: id,
             document_id: id,
@@ -350,6 +381,23 @@ mod tests {
         }
         assert_eq!(normalized(&[f32::from_bits(1)])?, [1.0]);
         Ok(())
+    }
+
+    #[test]
+    fn grouped_fusion_keeps_fifty_distinct_documents_before_limiting() {
+        let lexical = (0..50).map(hit).collect();
+        let semantic = (0..50)
+            .map(|id| SemanticHit {
+                hit: SearchHit {
+                    document_id: id,
+                    ..hit(100 + id)
+                },
+                similarity: 0.9,
+            })
+            .collect();
+        let results = reciprocal_rank_fusion_with_grouping(lexical, semantic, true);
+        assert_eq!(results.len(), 50);
+        assert_eq!(results.last().unwrap().hit.document_id, 49);
     }
 
     #[test]

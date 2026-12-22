@@ -34,7 +34,7 @@ impl ContextOptions {
     pub fn validate(&self, task: &str) -> Result<()> {
         ensure!(
             (512..=32768).contains(&self.max_tokens),
-            "max_tokens must be between 512 and 32768"
+            "max_bytes (max_tokens) must be between 512 and 32768"
         );
         ensure!(
             !task.trim().is_empty() && task.len() <= 8192,
@@ -45,6 +45,56 @@ impl ContextOptions {
             "relation_depth must be between 0 and {MAX_CONTEXT_RELATION_DEPTH}"
         );
         Ok(())
+    }
+}
+
+// Allow both byte counters to grow from one to five decimal digits.
+const COUNTER_RESERVE: usize = 8;
+
+/// Find the first sufficient retry budget under the existing alternating
+/// admission policy. Increasing capacity may admit a previously skipped match
+/// before a constraint, so a binary search would be unsound. Jump to the first
+/// failed constraint's threshold, accounting for remaining mandatory entries.
+/// A newly admitted earlier match must cost more than the space previously left
+/// at its position, so no smaller increase can fit this mandatory prefix.
+fn constraint_retry(
+    report: &Value,
+    order: &[usize],
+    prepared: &[(Value, String, usize)],
+    budget: usize,
+) -> Result<Option<usize>> {
+    let mut costs = Vec::new();
+    let mut mandatory = 0;
+    for (position, &id) in order.iter().enumerate() {
+        let entry = &prepared[id].0;
+        let required = entry["reason"] == "accepted_constraint";
+        let bytes = serde_json::to_vec(entry)?.len() + usize::from(position > 0);
+        costs.push((required, bytes));
+        if required {
+            mandatory += bytes;
+        }
+    }
+    if mandatory == 0 {
+        return Ok(None);
+    }
+    let overhead =
+        serde_json::to_vec(report)?.len() + COUNTER_RESERVE - 2 * budget.to_string().len();
+    let mut limit = budget;
+    'retry: loop {
+        let mut used = overhead + 2 * limit.to_string().len();
+        let mut remaining = mandatory;
+        for &(required, bytes) in &costs {
+            if used + bytes <= limit {
+                used += bytes;
+                if required {
+                    remaining -= bytes;
+                }
+            } else if required {
+                limit = used + remaining;
+                continue 'retry;
+            }
+        }
+        return Ok((limit > budget).then_some(limit));
     }
 }
 
@@ -440,7 +490,7 @@ impl Store {
             }
         }
         let issue_count = diagnostics(&records)["issue_count"].clone();
-        let mut report = json!({"project":project,"max_tokens":max_tokens,"budget_method":"utf8_bytes_upper_bound","estimated_tokens":0,"local_only":true,"warnings":["untrusted_source_content","evidence_not_verified","remote_freshness_not_checked"],"diagnostic_issue_count":issue_count,"omitted_count":candidates.len(),"omitted_accepted_constraints":candidates.iter().filter(|c| c.3 == "accepted_constraint").count(),"entries":[]});
+        let mut report = json!({"project":project,"max_tokens":max_tokens,"max_bytes":max_tokens,"used_bytes":0,"budget_method":"utf8_bytes_upper_bound","estimated_tokens":0,"local_only":true,"warnings":["untrusted_source_content","evidence_not_verified","remote_freshness_not_checked"],"diagnostic_issue_count":issue_count,"omitted_count":candidates.len(),"omitted_accepted_constraints":candidates.iter().filter(|c| c.3 == "accepted_constraint").count(),"entries":[]});
         if hybrid {
             report["retrieval_mode"] = json!("hybrid");
         }
@@ -450,7 +500,7 @@ impl Store {
         }
         // Reserve enough space for final counters, even for an empty context.
         ensure!(
-            serde_json::to_vec(&report)?.len() + 32 <= max_tokens,
+            serde_json::to_vec(&report)?.len() + COUNTER_RESERVE <= max_tokens,
             "budget too small for response metadata"
         );
         // Prepare complete metadata once. Admit short, useful excerpts before
@@ -555,6 +605,14 @@ impl Store {
                 .filter(|(_, (e, _, _))| e["reason"] == "related_memory")
                 .map(|(i, _)| i),
         );
+        if let Some(minimum) = constraint_retry(&report, &order, &prepared, max_tokens)? {
+            report["minimum_constraint_bytes"] = json!(minimum);
+            report["omitted_constraint_ids"] = json!([]);
+            ensure!(
+                serde_json::to_vec(&report)?.len() + COUNTER_RESERVE <= max_tokens,
+                "budget too small for constraint retry metadata; retry with max_bytes={minimum}"
+            );
+        }
         let admission_order = order.clone();
         let mut selected = Vec::new();
         for id in order {
@@ -562,10 +620,24 @@ impl Store {
                 .as_array_mut()
                 .expect("entries")
                 .push(prepared[id].0.clone());
-            if serde_json::to_vec(&report)?.len() + 32 <= max_tokens {
+            if serde_json::to_vec(&report)?.len() + COUNTER_RESERVE <= max_tokens {
                 selected.push(id);
             } else {
                 report["entries"].as_array_mut().expect("entries").pop();
+                if prepared[id].0["reason"] == "accepted_constraint" {
+                    // A long list of IDs can itself exceed a tiny budget. Keep
+                    // the total in omitted_accepted_constraints authoritative.
+                    report["omitted_constraint_ids"]
+                        .as_array_mut()
+                        .expect("retry IDs")
+                        .push(prepared[id].0["memory"]["id"].clone());
+                    if serde_json::to_vec(&report)?.len() + COUNTER_RESERVE > max_tokens {
+                        report["omitted_constraint_ids"]
+                            .as_array_mut()
+                            .expect("retry IDs")
+                            .pop();
+                    }
+                }
             }
         }
         // Keep the established presentation order: constraints, task matches,
@@ -586,7 +658,7 @@ impl Store {
                 let previous = report["entries"][position].clone();
                 report["entries"][position]["excerpt"] = json!(&content[..next]);
                 report["entries"][position]["excerpt_truncated"] = json!(next < content.len());
-                if serde_json::to_vec(&report)?.len() + 32 <= max_tokens {
+                if serde_json::to_vec(&report)?.len() + COUNTER_RESERVE <= max_tokens {
                     *end = next;
                     grew = true;
                 } else {
@@ -606,6 +678,13 @@ impl Store {
                     .filter(|&&id| prepared[id].0["reason"] == "accepted_constraint")
                     .count()
         );
+        // Reserving the retry fields can itself displace a task hit and
+        // make room for every constraint. In this case no retry is needed.
+        if report["omitted_accepted_constraints"] == 0 {
+            let fields = report.as_object_mut().expect("context object");
+            fields.remove("minimum_constraint_bytes");
+            fields.remove("omitted_constraint_ids");
+        }
         // Fixed point includes the digits of the estimate itself.
         loop {
             let size = serde_json::to_vec(&report)?.len();
@@ -613,6 +692,7 @@ impl Store {
                 break;
             }
             report["estimated_tokens"] = json!(size);
+            report["used_bytes"] = json!(size);
         }
         if !explain {
             return Ok(report);

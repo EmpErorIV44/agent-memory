@@ -220,6 +220,12 @@ impl Store {
         self.batch_start(plan, |_| Ok(()))
     }
 
+    /// Preserve the reviewed merge order in both the journal and recovery.
+    pub(super) fn publish_merge(&mut self, mut plan: BatchPlan) -> Result<BatchResult> {
+        plan.plan_hash = hash(&plan)?;
+        self.batch_start(plan, |_| Ok(()))
+    }
+
     fn batch_start(
         &mut self,
         plan: BatchPlan,

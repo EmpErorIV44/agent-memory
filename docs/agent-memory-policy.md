@@ -29,6 +29,11 @@ If bootstrap is unavailable, start with memory_list and inspect accepted constra
 Read missing or additional full documents with memory_get(project, source_id, path,
 content_hash), using the source coordinates and full-document hash from the list.
 memory_get_record returns structured knowledge, not the full Markdown document.
+Use memory_search with include_archive=false for current notes and true for
+historical research. Use group_by_document=true to keep one hit per note.
+Before creating a note, use memory_write_preflight with a short topic to find
+related articles across environments. Read a suitable match in full before
+updating it. Keep each environment’s verification status separate.
 Use memory_search for additional task knowledge. Its hits already include chunk
 body text: reuse it when sufficient for the question, without calling memory_get
 for the same unchanged chunk. Use memory_get(project, chunk_id, content_hash)
@@ -46,10 +51,13 @@ Use memory_sources when source rights or a writable destination are needed;
 it is not a required bootstrap call.
 Do not claim to have read all memory after reading only search excerpts.
 
-Use memory_context(project, task, max_tokens) for a task-focused bundle of accepted
+Use memory_context(project, task, max_bytes) for a task-focused bundle of accepted
 constraints, lexical matches and one-hop active related knowledge. Task is plain
 text. Its budget conservatively counts UTF-8 bytes of the compact JSON payload;
-MCP envelopes and duplicate text content are outside that budget. Inspect omission
+MCP envelopes and duplicate text content are outside that budget. The legacy
+max_tokens alias also counts bytes. For missed constraints inspect
+omitted_constraint_ids and retry with minimum_constraint_bytes. If that exceeds
+32768, use memory_list and memory_get_many. Inspect omission
 counts and truncated excerpts, then read relevant chunks or full notes as needed. It does not
 replace bootstrap, verify evidence or establish remote freshness.
 Use memory_contradictions to inspect explicit active contradiction pairs, active
@@ -99,6 +107,13 @@ full-document hash, as expected_hash. A search chunk is not a complete file.
 On conflict, read again and reconcile; do not force overwrite contradictory facts.
 If indexed=false, report that Markdown was saved and indexing needs repair;
 do not repeat the write. Report the saved path briefly after success.
+For consolidation, preview memory_merge with author-resolved Markdown. Check
+the target, all inputs, redirects and semantic relations. Apply only the
+reviewed expected_plan_hash. Partial merges use batch recovery.
+Deletion requires separate authorization. Verified retention alone never grants
+it. Preview memory_delete, stop for inbound links or relations, then use the
+reviewed expected_plan_hash only when deletion is authorized. Keep revision_id
+for memory_restore_deleted, which refuses to overwrite an occupied path.
 For coordinated note updates, use memory_batch_write preview first and inspect
 all full-document edits. Apply only the reviewed expected_plan_hash under normal
 write policy and source permissions. The single-source batch is not an atomic
@@ -154,6 +169,11 @@ memory_review_list to inspect manually flagged documents. When authorized,
 flag stale or uncertain notes with memory_review_mark and close a manual
 review with memory_review_resolve after checking the document. A review flag
 or changed evidence is a reason to investigate.
+
+Use memory_history with follow_renames=true to include revisions from completed
+moves in this project. Use the returned original path with memory_revision_get.
+An authorized memory_restore across a move requires follow_renames=true and
+the current path and full-document hash. Review relative links before restoring.
 
 After a partial memory_rename, inspect its operation_id and observed file state.
 Use memory_rename_operations to discover journals without refreshing the index;

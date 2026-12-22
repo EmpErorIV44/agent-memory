@@ -179,3 +179,49 @@ MCP already returns paths and source IDs in structured hits.
 
 See [explain and context economy](explain-and-context-economy.md) for opt-in
 CLI/MCP diagnostics, byte accounting, the repeatable benchmark and testing.
+
+## Current documents and archive lookup
+
+Set `search_current_only: true` on the project in the owner JSON manifest
+and rebuild with that manifest to hide `superseded` and `deprecated` records.
+SQLite migration 12 retains the existing inclusive default for projects that
+have not opted in. Export and restore retain the setting. Ordinary Markdown
+and records in other statuses remain searchable.
+
+For one request, use `include_archive: false` in MCP or `--current-only`
+in the CLI. Use `include_archive: true` or `--include-archive` to search
+history. An exact `status` filter takes precedence. Each hit includes title,
+status and Memory ID. The latter two are null for documents without an owned
+Memory record. Set `group_by_document: true` or pass `--group-by-document`
+to keep the highest ranked chunk of each document before the result limit.
+Natural mode always groups results.
+
+```json
+{"project":"demo","query":"kube-prometheus-stack","literal":true,"group_by_document":true,"include_archive":false}
+```
+
+Search an archived Memory ID or stable document ID with `literal: true`.
+The optional top-level `replacements` list identifies readable direct
+successors from explicit `supersedes` relations or the resolved link in
+a merge stub, even when the archived article is hidden.
+
+## Check for an existing article before writing
+
+Call `memory_write_preflight` with a project and a short topic, for example
+
+```json
+{"project":"demo","topic":"Second upgrade 7.4 prod"}
+```
+
+The equivalent CLI command is
+`agent-memory write-preflight --project demo 'Second upgrade 7.4 prod'`.
+Both interfaces refresh the index and suggest up to three current documents.
+The topic accepts up to 8192 UTF-8 bytes and 128 distinct words. The check
+drops common environment names and ranks by natural word coverage. A candidate
+needs at least two distinct matching normalized terms, including a nonnumeric
+one. Each suggestion includes the matching terms and complete document hash.
+
+Read a suitable candidate with `memory_get` using its `source_id`, `path` and
+`content_hash`. Preserve existing evidence and add only verified results for
+the relevant environment. Use the same hash as `expected_hash` on update.
+These suggestions never modify a note or prevent creating an independent one.

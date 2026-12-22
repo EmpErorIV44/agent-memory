@@ -15,6 +15,8 @@ pub struct Config {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProjectConfig {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub search_current_only: bool,
     pub name: String,
     pub sources: Vec<SourceConfig>,
 }

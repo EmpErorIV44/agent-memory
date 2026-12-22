@@ -77,6 +77,7 @@ fn rebuild_preserves_live_identity_and_revocation_cannot_reuse_stale_ids() -> Re
     let replacement = Config {
         version: 1,
         projects: vec![ProjectConfig {
+            search_current_only: false,
             name: "demo".to_owned(),
             sources: vec![SourceConfig {
                 path: replacement_root,
@@ -114,6 +115,7 @@ fn failed_rebuild_rolls_back_registration_permissions_and_every_projection() -> 
     let failing = Config {
         version: 1,
         projects: vec![ProjectConfig {
+            search_current_only: false,
             name: "replacement".to_owned(),
             sources: vec![SourceConfig {
                 path: broken,

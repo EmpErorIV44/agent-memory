@@ -144,3 +144,62 @@ async fn cli_and_stdio_search_options_preserve_defaults_and_literal_semantics() 
     client.cancel().await?;
     Ok(())
 }
+
+#[tokio::test]
+async fn advisory_preflight_and_archive_controls_match_cli() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let notes = tmp.path().join("notes");
+    fs::create_dir(&notes)?;
+    let db = tmp.path().join("db");
+    let mut store = Store::open(&db)?;
+    store.create_project("demo")?;
+    store.add_source("demo", &notes)?;
+    for i in 0..5 {
+        fs::write(
+            notes.join(format!("dev{i}.md")),
+            "# Second upgrade dev\nSecond upgrade 7.4\n## Second\nSecond upgrade checked",
+        )?;
+    }
+    fs::write(notes.join("old.md"),"---\nmemory:\n  id: old\n  project: demo\n  kind: decision\n  status: superseded\n  summary: Second upgrade\n---\n# Second\nSecond upgrade")?;
+    store.index("demo")?;
+    drop(store);
+    let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_agent-memory"));
+    command
+        .arg("--database")
+        .arg(&db)
+        .args(["mcp", "--project", "demo"]);
+    let client = ().serve(TokioChildProcess::new(command)?).await?;
+    let topic = "Second upgrade 7.4 prod";
+    let preview = client
+        .call_tool(
+            CallToolRequestParams::new("memory_write_preflight").with_arguments(
+                json!({"project":"demo","topic":topic})
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+            ),
+        )
+        .await?;
+    let result = preview.structured_content.unwrap();
+    assert_eq!(result["suggestions"].as_array().unwrap().len(), 3);
+    assert_eq!(result["advisory"], true);
+    let cli_preview = Command::new(env!("CARGO_BIN_EXE_agent-memory"))
+        .arg("--database")
+        .arg(&db)
+        .args(["write-preflight", "--project", "demo", topic])
+        .output()?;
+    assert_eq!(
+        serde_json::from_slice::<Value>(&cli_preview.stdout)?,
+        result
+    );
+    for (include_archive, flag, count) in
+        [(false, "--current-only", 5), (true, "--include-archive", 6)]
+    {
+        let search=call(&client,json!({"project":"demo","query":"Second","include_archive":include_archive,"group_by_document":true})).await?.structured_content.unwrap();
+        let cli_result = cli(&db, &["--json", "--group-by-document", flag, "Second"])?;
+        assert_eq!(search, serde_json::from_slice::<Value>(&cli_result.stdout)?);
+        assert_eq!(search["hits"].as_array().unwrap().len(), count);
+    }
+    client.cancel().await?;
+    Ok(())
+}

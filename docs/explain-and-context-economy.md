@@ -54,17 +54,28 @@ source/project/kind/status access filters; rejected bodies are not returned.
 
 ```sh
 agent-memory --database /absolute/path/index.sqlite context \
-  --project demo --max-tokens 4000 --explain -- 'webhook retry'
+  --project demo --max-bytes 4000 --explain -- 'webhook retry'
 ```
 
-MCP: `memory_context({"project":"demo","task":"webhook retry","max_tokens":4000,"explain":true})`.
+MCP: `memory_context({"project":"demo","task":"webhook retry","max_bytes":4000,"explain":true})`.
 
 The opt-in response is `{"context":{...},"explanation":{...}}`.
 `context` is identical to the ordinary response and remains inside the requested
 UTF-8 byte budget. The wrapper and explanation are **outside that budget**;
 requesting diagnostics consumes extra context. This separation lets comparisons
 verify identical selection at the same budget, including small budgets.
-`max_tokens` retains its historical byte-based meaning, not model token counts.
+Set `max_bytes` between 512 and 32768 (default 4000). The legacy `max_tokens`
+and CLI `--max-tokens` aliases accept the same byte count. Supply only one.
+The response reports `max_bytes` and `used_bytes` alongside the legacy fields.
+
+When required constraints are omitted, `omitted_constraint_ids` lists as many
+Memory IDs as fit. Compare its length to `omitted_accepted_constraints`.
+Retry with `max_bytes` set to `minimum_constraint_bytes` to admit every
+required constraint with an initial excerpt for the same task and unchanged
+candidates. This accounts for interleaved task matches and JSON overhead.
+If the minimum exceeds 32768, page through `memory_list` with kind
+`constraint` and status `accepted`, then read the relevant full documents
+with `memory_get_many`.
 
 `explanation.candidates` lists prepared candidates with:
 

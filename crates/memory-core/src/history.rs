@@ -432,14 +432,16 @@ impl History {
     }
 
     /// Capture existing external text before preparing any replacement.
-    pub(crate) fn baseline(&self, bytes: &[u8]) -> Result<()> {
+    pub(crate) fn baseline(&self, bytes: &[u8]) -> Result<Revision> {
         let previous = self.committed()?;
         let hash = crate::content_hash(bytes);
-        if previous.last().is_none_or(|r| r.content_hash != hash) {
-            let revision = self.new_revision(bytes, previous.last(), previous.len() as u64 + 1)?;
-            self.save_record(&format!("{}.json", revision.id), &revision)?;
+        if let Some(last) = previous.last().filter(|r| r.content_hash == hash) {
+            return Ok(last.clone());
         }
-        Ok(())
+        let revision = self.new_revision(bytes, previous.last(), previous.len() as u64 + 1)?;
+        let name = format!("{}.json", revision.id);
+        self.save_record(&name, &revision)?;
+        self.record(&name)
     }
 
     pub(crate) fn prepare(&self, bytes: &[u8]) -> Result<Revision> {
